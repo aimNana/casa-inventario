@@ -238,8 +238,8 @@ export const App: React.FC = () => {
         const factor =
           aspect >= 1.55
             ? Math.min(2.35, w / 390)
-            : Math.min(1.45, w / 520);
-        document.documentElement.style.fontSize = `${Math.round(16 * factor)}px`;
+            : Math.min(1.1, w / 640);
+        document.documentElement.style.fontSize = `${Math.round(16 * Math.max(1, factor))}px`;
       } else {
         document.documentElement.style.fontSize = '16px';
       }
