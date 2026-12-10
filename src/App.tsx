@@ -194,6 +194,32 @@ export const App: React.FC = () => {
     return () => unsub();
   }, []);
 
+  // Keep UI proportionally legible on foldables or mobile browsers forced into wide viewports
+  useEffect(() => {
+    const updateRootScale = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isTouch =
+        window.matchMedia('(pointer: coarse)').matches ||
+        navigator.maxTouchPoints > 0;
+
+      if (isTouch && w >= 680) {
+        const aspect = h / Math.max(1, w);
+        const factor =
+          aspect >= 1.55
+            ? Math.min(2.35, w / 390)
+            : Math.min(1.45, w / 520);
+        document.documentElement.style.fontSize = `${Math.round(16 * factor)}px`;
+      } else {
+        document.documentElement.style.fontSize = '16px';
+      }
+    };
+
+    updateRootScale();
+    window.addEventListener('resize', updateRootScale);
+    return () => window.removeEventListener('resize', updateRootScale);
+  }, []);
+
   useEffect(() => {
     if (!user || localOnlyMode) return;
 
@@ -1064,6 +1090,7 @@ export const App: React.FC = () => {
           <HomeView
             locations={locations}
             items={items}
+            shoppingList={shoppingList}
             syncBadge={{
               mode: isCloudActive ? 'cloud' : 'local',
               status: syncStatus
@@ -1074,6 +1101,9 @@ export const App: React.FC = () => {
             }}
             onAddLocation={() => setLocationEditorTarget('new')}
             onEditLocation={(loc) => setLocationEditorTarget(loc)}
+            onOpenScanner={() => handleSelectTab('scan')}
+            onOpenShopping={() => handleSelectTab('shopping')}
+            onRestockItem={handleRestockItem}
           />
         )}
 

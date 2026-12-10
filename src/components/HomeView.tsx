@@ -1,20 +1,30 @@
 import React, { useMemo } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Cloud,
   CloudOff,
   Plus,
+  QrCode,
   RefreshCw,
+  RotateCcw,
+  ShoppingBasket,
   SlidersHorizontal
 } from 'lucide-react';
 import { SyncStatus } from '../services/firestoreSync';
 import { getExpiryStatus } from '../state/inventoryHelpers';
-import { getFurnitureMeta, InventoryItem, Location } from '../types/inventory';
+import {
+  getFurnitureMeta,
+  InventoryItem,
+  Location,
+  ShoppingItem
+} from '../types/inventory';
 import { FurnitureCardIllustration } from './FurnitureIllustration';
 
 interface HomeViewProps {
   locations: Location[];
   items: InventoryItem[];
+  shoppingList: ShoppingItem[];
   syncBadge?: {
     mode: 'cloud' | 'local';
     status: SyncStatus;
@@ -22,15 +32,22 @@ interface HomeViewProps {
   onSelectLocation: (locationId: string, compartmentId?: string) => void;
   onAddLocation: () => void;
   onEditLocation: (location: Location) => void;
+  onOpenScanner: () => void;
+  onOpenShopping: () => void;
+  onRestockItem: (item: ShoppingItem) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
   locations,
   items,
+  shoppingList,
   syncBadge,
   onSelectLocation,
   onAddLocation,
-  onEditLocation
+  onEditLocation,
+  onOpenScanner,
+  onOpenShopping,
+  onRestockItem
 }) => {
   const totalCount = items.length;
 
@@ -41,51 +58,70 @@ export const HomeView: React.FC<HomeViewProps> = ({
         expiry: getExpiryStatus(item.expiryDate)
       }))
       .filter(
-        (entry): entry is { item: InventoryItem; expiry: NonNullable<ReturnType<typeof getExpiryStatus>> } =>
-          entry.expiry !== null && (entry.expiry.level === 'expired' || entry.expiry.level === 'soon')
+        (
+          entry
+        ): entry is {
+          item: InventoryItem;
+          expiry: NonNullable<ReturnType<typeof getExpiryStatus>>;
+        } =>
+          entry.expiry !== null &&
+          (entry.expiry.level === 'expired' || entry.expiry.level === 'soon')
       )
       .sort((a, b) => a.expiry.daysLeft - b.expiry.daysLeft);
   }, [items]);
 
   return (
     <div className="home-view">
-      <header className="top-header">
-        <div>
-          <div className="eyebrow-row">
-            <span className="eyebrow">
-              {totalCount} {totalCount === 1 ? 'prodotto in casa' : 'prodotti in casa'}
-            </span>
-            {syncBadge && (
-              <span
-                className={`sync-pill sync-pill--${
-                  syncBadge.mode === 'local' ? 'offline' : syncBadge.status
-                }`}
-              >
-                {syncBadge.mode === 'local' ? (
-                  <>
-                    <CloudOff size={11} /> Solo locale
-                  </>
-                ) : syncBadge.status === 'pending' ? (
-                  <>
-                    <RefreshCw size={11} className="spin-icon" /> In invio...
-                  </>
-                ) : syncBadge.status === 'offline' ? (
-                  <>
-                    <CloudOff size={11} /> Offline
-                  </>
-                ) : (
-                  <>
-                    <Cloud size={11} /> Sincronizzato
-                  </>
-                )}
+      <header className="home-hero-bar">
+        <div className="home-hero-top">
+          <div>
+            <div className="eyebrow-row">
+              <span className="eyebrow">
+                {totalCount} {totalCount === 1 ? 'prodotto in casa' : 'prodotti in casa'}
               </span>
-            )}
+              {syncBadge && (
+                <span
+                  className={`sync-pill sync-pill--${
+                    syncBadge.mode === 'local' ? 'offline' : syncBadge.status
+                  }`}
+                >
+                  {syncBadge.mode === 'local' ? (
+                    <>
+                      <CloudOff size={11} /> Solo locale
+                    </>
+                  ) : syncBadge.status === 'pending' ? (
+                    <>
+                      <RefreshCw size={11} className="spin-icon" /> In invio...
+                    </>
+                  ) : syncBadge.status === 'offline' ? (
+                    <>
+                      <CloudOff size={11} /> Offline
+                    </>
+                  ) : (
+                    <>
+                      <Cloud size={11} /> Sincronizzato
+                    </>
+                  )}
+                </span>
+              )}
+            </div>
+            <h1 className="page-title">Casa Mia</h1>
           </div>
-          <h1 className="page-title">I tuoi luoghi</h1>
+
+          <button type="button" className="pill-action" onClick={onAddLocation}>
+            <Plus size={16} />
+            Luogo
+          </button>
         </div>
-        <button type="button" className="pill-action pill-action--primary" onClick={onAddLocation}>
+
+        <button
+          type="button"
+          className="home-hero-cta"
+          onClick={onOpenScanner}
+        >
+          <QrCode size={19} />
+          <span>Scansiona o aggiungi prodotto</span>
           <Plus size={18} />
-          Nuovo
         </button>
       </header>
 
@@ -171,6 +207,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
           })}
         </div>
       )}
+
+      {/* Lower section: quick "Da riprendere" preview */}
+      <section className="home-shopping-preview">
+        <div className="home-shopping-head">
+          <div className="home-shopping-title-wrap">
+            <ShoppingBasket size={18} />
+            <h2>Da riprendere</h2>
+            {shoppingList.length > 0 && (
+              <span className="home-shopping-count">{shoppingList.length}</span>
+            )}
+          </div>
+          <button type="button" className="text-link-btn" onClick={onOpenShopping}>
+            Vedi tutto <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {shoppingList.length === 0 ? (
+          <p className="home-shopping-empty">
+            Tutto rifornito in casa! Quando qualcosa finisce comparirà qui.
+          </p>
+        ) : (
+          <div className="home-shopping-list">
+            {shoppingList.slice(0, 3).map((entry) => (
+              <div key={entry.id} className="home-shopping-row">
+                <div className="home-shopping-row-info">
+                  <strong>
+                    {entry.name}
+                    {entry.quantityToBuy > 1 ? ` ×${entry.quantityToBuy}` : ''}
+                  </strong>
+                  <span>
+                    {entry.originLocationName && entry.originCompartmentName
+                      ? `${entry.originLocationName} → ${entry.originCompartmentName}`
+                      : 'Aggiunto a mano'}
+                  </span>
+                </div>
+                {entry.source === 'inventory' && (
+                  <button
+                    type="button"
+                    className="pill-action pill-action--primary"
+                    onClick={() => onRestockItem(entry)}
+                  >
+                    <RotateCcw size={14} />
+                    Preso
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };
