@@ -23,7 +23,7 @@ export function createStarterLocations(): Location[] {
       id: createId('loc'),
       name: 'Frigo',
       kind: 'fridge',
-      color: '#4A90A4',
+      color: '#2563EB',
       createdAt: now,
       compartments: [
         { id: createId('comp'), name: 'Ripiano alto', order: 0 },
@@ -36,7 +36,7 @@ export function createStarterLocations(): Location[] {
       id: createId('loc'),
       name: 'Freezer',
       kind: 'freezer',
-      color: '#5B8FB9',
+      color: '#0284C7',
       createdAt: now + 1,
       compartments: [
         { id: createId('comp'), name: 'Cassetto 1 (Ghiaccio e pane)', order: 0 },
@@ -48,7 +48,7 @@ export function createStarterLocations(): Location[] {
       id: createId('loc'),
       name: 'Dispensa',
       kind: 'pantry',
-      color: '#C87D55',
+      color: '#EA580C',
       createdAt: now + 2,
       compartments: [
         { id: createId('comp'), name: 'Ripiano 1 (Colazione)', order: 0 },
@@ -61,7 +61,7 @@ export function createStarterLocations(): Location[] {
       id: createId('loc'),
       name: 'Armadietto bagno',
       kind: 'bathroom',
-      color: '#2F6F5E',
+      color: '#0D9488',
       createdAt: now + 3,
       compartments: [
         { id: createId('comp'), name: 'Ripiano alto (Farmaci)', order: 0 },

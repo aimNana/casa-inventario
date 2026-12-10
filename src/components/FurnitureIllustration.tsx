@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compartment, FurnitureKind, InventoryItem } from '../types/inventory';
+import { Compartment, FurnitureKind, getFurnitureMeta, InventoryItem } from '../types/inventory';
 
 interface FurnitureCardIllustrationProps {
   kind: FurnitureKind;
@@ -7,88 +7,159 @@ interface FurnitureCardIllustrationProps {
   compartments: Compartment[];
 }
 
+const PASTEL_ACCENTS: Record<
+  FurnitureKind,
+  { blob1: string; blob2: string; sparkle: string; secondaryStroke: string }
+> = {
+  fridge: { blob1: '#CBEAFE', blob2: '#E9D5FF', sparkle: '#60A5FA', secondaryStroke: '#8B5CF6' },
+  freezer: { blob1: '#BAE6FD', blob2: '#CFFAFE', sparkle: '#0891B2', secondaryStroke: '#06B6D4' },
+  pantry: { blob1: '#FED7AA', blob2: '#FBCFE8', sparkle: '#F97316', secondaryStroke: '#DB2777' },
+  cabinet: { blob1: '#BBF7D0', blob2: '#FEF08A', sparkle: '#10B981', secondaryStroke: '#D97706' },
+  bathroom: { blob1: '#CCFBF1', blob2: '#E9D5FF', sparkle: '#8B5CF6', secondaryStroke: '#14B8A6' },
+  drawers: { blob1: '#FEF08A', blob2: '#FED7AA', sparkle: '#F59E0B', secondaryStroke: '#EA580C' },
+  box: { blob1: '#FBCFE8', blob2: '#DDD6FE', sparkle: '#EC4899', secondaryStroke: '#8B5CF6' }
+};
+
+const SparkleStar: React.FC<{ x: number; y: number; color: string }> = ({ x, y, color }) => (
+  <path
+    d={`M${x} ${y - 6} L${x + 2} ${y - 2} L${x + 6} ${y} L${x + 2} ${y + 2} L${x} ${y + 6} L${x - 2} ${y + 2} L${x - 6} ${y} L${x - 2} ${y - 2} Z`}
+    fill={color}
+  />
+);
+
 /**
- * Compact parametric SVG preview of a furniture piece, adapting the
- * drawn shelves/drawers to the user's actual compartments.
+ * Pastel line-art SVG illustration for each furniture type, dynamically
+ * reflecting the user's real compartments while keeping bright pastel blobs
+ * in both light and dark modes.
  */
 export const FurnitureCardIllustration: React.FC<FurnitureCardIllustrationProps> = ({
   kind,
   color,
   compartments
 }) => {
+  const meta = getFurnitureMeta(kind);
+  const stroke = color || meta.defaultColor;
+  const palette = PASTEL_ACCENTS[kind];
   const count = Math.min(Math.max(compartments.length, 1), 6);
-  const innerTop = kind === 'fridge' ? 28 : kind === 'bathroom' ? 30 : 22;
-  const innerBottom = 118;
-  const innerHeight = innerBottom - innerTop;
-  const step = innerHeight / count;
+
+  const bodyX = kind === 'box' ? 24 : 30;
+  const bodyY = kind === 'box' ? 28 : 13;
+  const bodyW = kind === 'box' ? 62 : 50;
+  const bodyH = kind === 'box' ? 50 : 70;
+  const innerTop = kind === 'bathroom' ? 35 : bodyY + 6;
+  const innerBottom = bodyY + bodyH - 5;
+  const step = (innerBottom - innerTop) / count;
 
   return (
     <svg
-      viewBox="0 0 120 132"
+      viewBox="0 0 110 96"
       className="furniture-card-svg"
       aria-hidden="true"
     >
-      {/* Subtle floor shadow */}
-      <ellipse cx="60" cy="126" rx="40" ry="4" fill="#1F2937" opacity="0.1" />
-
-      {/* Open side doors for cabinet & bathroom */}
-      {(kind === 'cabinet' || kind === 'bathroom') && (
-        <>
-          <path
-            d="M22 18 L8 24 L8 118 L22 118 Z"
-            fill={color}
-            opacity="0.72"
-            stroke="#1F2937"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M98 18 L112 24 L112 118 L98 118 Z"
-            fill={color}
-            opacity="0.72"
-            stroke="#1F2937"
-            strokeWidth="2"
-            strokeLinejoin="round"
-          />
-          <line x1="13" y1="62" x2="13" y2="74" stroke="#FFFDF9" strokeWidth="2.2" strokeLinecap="round" />
-          <line x1="107" y1="62" x2="107" y2="74" stroke="#FFFDF9" strokeWidth="2.2" strokeLinecap="round" />
-        </>
-      )}
-
-      {/* Main furniture body */}
-      <rect
-        x="22"
-        y="14"
-        width="76"
-        height="108"
-        rx={kind === 'fridge' || kind === 'freezer' ? 12 : 6}
-        fill={kind === 'pantry' ? '#F3E5D3' : kind === 'fridge' || kind === 'freezer' ? '#EEF7FA' : '#F8F5F0'}
-        stroke={color}
-        strokeWidth="3.5"
+      {/* Bright soft pastel organic blobs */}
+      <circle cx="56" cy="48" r="33" fill={palette.blob1} opacity="0.78" />
+      <circle
+        cx={kind === 'pantry' || kind === 'freezer' || kind === 'bathroom' ? 77 : 34}
+        cy={kind === 'freezer' || kind === 'bathroom' ? 35 : 60}
+        r="15"
+        fill={palette.blob2}
+        opacity="0.65"
       />
 
-      {/* Top accent bar / header */}
-      {kind === 'fridge' && (
+      {/* Sparkles or snowflake */}
+      {kind === 'freezer' ? (
+        <g stroke={palette.sparkle} strokeWidth="2" strokeLinecap="round">
+          <line x1="87" y1="19" x2="87" y2="29" />
+          <line x1="82" y1="24" x2="92" y2="24" />
+          <line x1="83.5" y1="20.5" x2="90.5" y2="27.5" />
+          <line x1="90.5" y1="20.5" x2="83.5" y2="27.5" />
+        </g>
+      ) : (
+        <SparkleStar
+          x={kind === 'pantry' || kind === 'cabinet' || kind === 'drawers' ? 87 : 21}
+          y={kind === 'pantry' || kind === 'cabinet' || kind === 'drawers' ? 24 : 26}
+          color={palette.sparkle}
+        />
+      )}
+      <circle
+        cx={kind === 'pantry' || kind === 'cabinet' || kind === 'drawers' ? 22 : 88}
+        cy={65}
+        r="2.4"
+        fill={palette.secondaryStroke}
+      />
+
+      {/* Open side doors for cabinet */}
+      {kind === 'cabinet' && (
         <>
-          <rect x="24" y="16" width="72" height="10" rx="6" fill={color} opacity="0.2" />
-          <circle cx="88" cy="21" r="2.5" fill={color} />
+          <path
+            d="M30 16 L16 22 L16 78 L30 78 Z"
+            fill={palette.blob1}
+            stroke={stroke}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M80 16 L94 22 L94 78 L80 78 Z"
+            fill={palette.blob1}
+            stroke={stroke}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <line x1="21" y1="44" x2="21" y2="54" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
+          <line x1="89" y1="44" x2="89" y2="54" stroke={stroke} strokeWidth="2.2" strokeLinecap="round" />
         </>
       )}
 
-      {kind === 'freezer' && (
-        <g stroke={color} strokeWidth="1.8" strokeLinecap="round" opacity="0.8">
-          <line x1="84" y1="22" x2="92" y2="22" />
-          <line x1="88" y1="18" x2="88" y2="26" />
-          <line x1="85" y1="19" x2="91" y2="25" />
-          <line x1="91" y1="19" x2="85" y2="25" />
-        </g>
+      {/* Main furniture outline */}
+      <rect
+        x={bodyX}
+        y={bodyY}
+        width={bodyW}
+        height={bodyH}
+        rx={kind === 'fridge' || kind === 'freezer' || kind === 'bathroom' ? 11 : 8}
+        fill="#FFFFFF"
+        fillOpacity="0.92"
+        stroke={stroke}
+        strokeWidth="2.6"
+      />
+
+      {/* Storage crate lid */}
+      {kind === 'box' && (
+        <rect
+          x="20"
+          y="21"
+          width="70"
+          height="11"
+          rx="5"
+          fill={palette.blob1}
+          stroke={stroke}
+          strokeWidth="2.4"
+        />
       )}
 
+      {/* Bathroom top mirror strip */}
       {kind === 'bathroom' && (
-        <rect x="30" y="18" width="60" height="8" rx="3" fill="#CFE7E5" />
+        <rect
+          x="36"
+          y="19"
+          width="38"
+          height="10"
+          rx="4"
+          fill={palette.blob1}
+          stroke={palette.secondaryStroke}
+          strokeWidth="1.6"
+        />
       )}
 
-      {/* Compartments: shelves or drawers */}
+      {/* Fridge handles */}
+      {kind === 'fridge' && (
+        <>
+          <line x1="72" y1="20" x2="72" y2="27" stroke={palette.secondaryStroke} strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="72" y1="42" x2="72" y2="54" stroke={palette.secondaryStroke} strokeWidth="2.6" strokeLinecap="round" />
+        </>
+      )}
+
+      {/* Compartments: dynamic shelves or drawers with cute mini items */}
       {Array.from({ length: count }).map((_, idx) => {
         const y = innerTop + idx * step;
         const isDrawer =
@@ -100,73 +171,76 @@ export const FurnitureCardIllustration: React.FC<FurnitureCardIllustrationProps>
           return (
             <g key={idx}>
               <rect
-                x="28"
-                y={y + 3}
-                width="64"
-                height={Math.max(10, step - 6)}
-                rx="4"
-                fill={kind === 'freezer' ? '#D9EDF7' : color}
-                fillOpacity={kind === 'freezer' ? 0.9 : 0.22}
-                stroke={color}
+                x={bodyX + 5}
+                y={y + 2}
+                width={bodyW - 10}
+                height={Math.max(8, step - 4)}
+                rx="3.5"
+                fill={idx % 2 === 0 ? palette.blob1 : palette.blob2}
+                stroke={stroke}
                 strokeWidth="1.6"
               />
-              <rect
-                x="50"
-                y={y + Math.max(6, (step - 4) / 2)}
-                width="20"
-                height="3.2"
-                rx="1.6"
-                fill={color}
-              />
+              {kind === 'drawers' ? (
+                <circle
+                  cx={bodyX + bodyW / 2}
+                  cy={y + step / 2}
+                  r="2.1"
+                  fill={palette.secondaryStroke}
+                />
+              ) : (
+                <rect
+                  x={bodyX + bodyW / 2 - 7}
+                  y={y + step / 2 - 1.5}
+                  width="14"
+                  height="3"
+                  rx="1.5"
+                  fill={palette.secondaryStroke}
+                />
+              )}
             </g>
           );
         }
 
+        const itemBottom = y + step - 2;
+        const itemH = Math.min(11, Math.max(6, step - 5));
         return (
           <g key={idx}>
-            {/* Decorative mini items on shelf */}
-            <rect
-              x="31"
-              y={y + step - 12}
-              width="9"
-              height="9"
-              rx="2"
-              fill={color}
-              opacity="0.35"
-            />
-            <rect
-              x="43"
-              y={y + step - 15}
-              width="7"
-              height="12"
-              rx="2"
-              fill="#E07A5F"
-              opacity="0.45"
-            />
-            <circle cx="60" cy={y + step - 8} r="4.5" fill="#81B29A" opacity="0.5" />
-            {/* Shelf line */}
+            {step >= 9 && (
+              <>
+                <rect
+                  x={bodyX + 7}
+                  y={itemBottom - itemH}
+                  width="9"
+                  height={itemH}
+                  rx="2.5"
+                  fill={idx % 2 === 0 ? palette.blob1 : palette.blob2}
+                  stroke={idx % 2 === 0 ? stroke : palette.secondaryStroke}
+                  strokeWidth="1.4"
+                />
+                <circle
+                  cx={bodyX + 24}
+                  cy={itemBottom - Math.min(4.5, itemH / 2)}
+                  r={Math.min(4.2, itemH / 2)}
+                  fill={idx % 2 === 0 ? palette.blob2 : palette.blob1}
+                  stroke={palette.secondaryStroke}
+                  strokeWidth="1.4"
+                />
+              </>
+            )}
             {idx < count - 1 && (
               <line
-                x1="25"
+                x1={bodyX + 2}
                 y1={y + step}
-                x2="95"
+                x2={bodyX + bodyW - 2}
                 y2={y + step}
-                stroke={color}
-                strokeWidth="2.4"
+                stroke={stroke}
+                strokeWidth="2.1"
                 strokeLinecap="round"
               />
             )}
           </g>
         );
       })}
-
-      {/* Box grip handles */}
-      {kind === 'box' && (
-        <>
-          <rect x="26" y="48" width="4" height="18" rx="2" fill={color} />
-          <rect x="90" y="48" width="4" height="18" rx="2" fill={color} />
-        </>
-      )}
     </svg>
   );
 };

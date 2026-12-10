@@ -1,18 +1,18 @@
 :root {
-  --bg: #f7f4ef;
-  --surface: #fffdf9;
-  --surface-muted: #efeae1;
-  --text: #1f2937;
-  --text-muted: #6b7280;
-  --primary: #2f6f5e;
-  --primary-soft: #e3ece7;
-  --accent: #e07a5f;
-  --danger: #c04848;
-  --border: #e5dfd5;
-  --shadow: 0 0.4rem 1.25rem rgba(31, 41, 55, 0.08);
+  --bg: #fbf8fd;
+  --surface: #ffffff;
+  --surface-muted: #f3ecf8;
+  --text: #231942;
+  --text-muted: #7b6d99;
+  --primary: #8b5cf6;
+  --primary-soft: #ede9fe;
+  --accent: #ec4899;
+  --danger: #e11d48;
+  --border: #eadff4;
+  --shadow: 0 0.45rem 1.35rem rgba(139, 92, 246, 0.08);
   --radius-lg: 1.35rem;
-  --radius-md: 0.9rem;
-  --nav-height: 4.85rem;
+  --radius-md: 0.95rem;
+  --nav-height: 4.9rem;
 }
 
 * {
@@ -26,7 +26,7 @@ body {
   padding: 0;
   background-color: var(--bg);
   color: var(--text);
-  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   line-height: 1.4;
 }
 
@@ -90,16 +90,16 @@ textarea {
   width: 100%;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--primary), #3d8773);
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
   color: #ffffff;
   font-weight: 800;
   font-size: 0.96rem;
-  padding: 0.82rem 1rem;
+  padding: 0.85rem 1rem;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.55rem;
-  box-shadow: 0 0.45rem 1rem rgba(47, 111, 94, 0.25);
+  box-shadow: 0 0.5rem 1.2rem rgba(139, 92, 246, 0.28);
   cursor: pointer;
 }
 
@@ -236,6 +236,12 @@ textarea {
   color: #fff;
 }
 
+.btn--gradient {
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  color: #fff;
+  box-shadow: 0 0.5rem 1.2rem rgba(139, 92, 246, 0.28);
+}
+
 .btn--secondary {
   background: var(--surface-muted);
   color: var(--text);
@@ -263,12 +269,17 @@ textarea {
 .location-card {
   position: relative;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--card-border-light, var(--border));
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  transition: transform 0.14s ease, box-shadow 0.18s ease;
+}
+
+.location-card:active {
+  transform: scale(0.98);
 }
 
 .location-card-main {
@@ -284,7 +295,7 @@ textarea {
 }
 
 .location-card-main:active {
-  background: #faf6ee;
+  background: rgba(139, 92, 246, 0.04);
 }
 
 .location-illustration-box {
@@ -293,7 +304,7 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #faf7f1;
+  background: var(--slot-bg-light, #f9f5fc);
   border-radius: var(--radius-md);
 }
 
@@ -1608,13 +1619,13 @@ textarea {
   height: 3.9rem;
   border-radius: 999px;
   border: 0.22rem solid var(--bg);
-  background: var(--accent);
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-top: -1.65rem;
-  box-shadow: 0 0.5rem 1.15rem rgba(224, 122, 95, 0.38);
+  box-shadow: 0 0.5rem 1.25rem rgba(139, 92, 246, 0.36);
   cursor: pointer;
 }
 
@@ -1624,7 +1635,8 @@ textarea {
 }
 
 .nav-scan-btn--active {
-  background: var(--primary);
+  background: linear-gradient(135deg, #7c3aed, #db2777);
+  box-shadow: 0 0 0 0.2rem rgba(139, 92, 246, 0.25), 0 0.5rem 1.25rem rgba(139, 92, 246, 0.4);
 }
 
 .nav-icon-badge-wrap {
@@ -2032,6 +2044,11 @@ textarea {
   justify-content: center;
 }
 
+.auth-hero-svg {
+  width: 11.5rem;
+  height: 7.6rem;
+}
+
 .auth-gate-card h1 {
   margin: 0;
   font-size: 1.5rem;
@@ -2258,67 +2275,80 @@ textarea {
 
 /* Modalità Oscura */
 [data-theme='dark'] {
-  --bg: #141917;
-  --surface: #1d2421;
-  --surface-muted: #28322e;
-  --text: #ebf2ee;
-  --text-muted: #9aaea4;
-  --primary: #4ea58d;
-  --primary-soft: #213a33;
-  --accent: #e5876d;
-  --danger: #e26d6d;
-  --border: #2f3b36;
-  --shadow: 0 0.5rem 1.4rem rgba(0, 0, 0, 0.36);
+  --bg: #16131e;
+  --surface: #211c2d;
+  --surface-muted: #2b243a;
+  --text: #f5f0ff;
+  --text-muted: #a89ec4;
+  --primary: #a78bfa;
+  --primary-soft: #2e2348;
+  --accent: #f472b6;
+  --danger: #fb7185;
+  --border: #342c47;
+  --shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.42);
+}
+
+[data-theme='dark'] .btn--primary,
+[data-theme='dark'] .pill-action--primary {
+  color: #16131e;
+}
+
+[data-theme='dark'] .btn--gradient {
+  color: #ffffff;
+}
+
+[data-theme='dark'] .location-card {
+  border-color: var(--card-border-dark, var(--border));
 }
 
 [data-theme='dark'] .location-card-main:active {
-  background: #232c28;
+  background: #282138;
 }
 
 [data-theme='dark'] .location-illustration-box {
-  background: #171d1a;
+  background: var(--slot-bg-dark, #191523);
 }
 
 [data-theme='dark'] .location-card-edit {
-  background: rgba(29, 36, 33, 0.92);
+  background: rgba(33, 28, 45, 0.92);
   color: var(--text-muted);
 }
 
 [data-theme='dark'] .bottom-nav {
-  background: rgba(29, 36, 33, 0.95);
+  background: rgba(33, 28, 45, 0.95);
 }
 
 [data-theme='dark'] .text-input,
 [data-theme='dark'] .search-box-input,
 [data-theme='dark'] .bulk-textarea {
-  background: #161c19;
+  background: #191523;
   color: var(--text);
 }
 
 [data-theme='dark'] .furniture-stage--fridge .furniture-frame,
 [data-theme='dark'] .furniture-stage--freezer .furniture-frame {
-  background: #1a272c;
+  background: #172033;
 }
 
 [data-theme='dark'] .furniture-stage--pantry .furniture-frame {
-  background: #25201a;
+  background: #281d18;
 }
 
 [data-theme='dark'] .compartment-slot {
-  background: rgba(20, 25, 23, 0.72);
+  background: rgba(22, 19, 30, 0.72);
 }
 
 [data-theme='dark'] .compartment-slot--selected {
-  background: #1d2622;
+  background: #261f35;
 }
 
 [data-theme='dark'] .stepper-btn--finish {
-  background: #3d2420;
+  background: #3d2030;
 }
 
 [data-theme='dark'] .live-duplicate-hint,
 [data-theme='dark'] .expiry-banner {
-  background: #2e2618;
+  background: #2e251a;
   border-color: #6b5224;
   color: #f4d89b;
 }
@@ -2331,9 +2361,9 @@ textarea {
 
 [data-theme='dark'] .expiry-banner-chip--expired,
 [data-theme='dark'] .expiry-pill--expired {
-  background: #3a1f1f;
-  border-color: #7b3535;
-  color: #f7b4b4;
+  background: #3a1f28;
+  border-color: #7b354b;
+  color: #fda4af;
 }
 
 [data-theme='dark'] .expiry-pill--soon,
@@ -2344,14 +2374,23 @@ textarea {
 }
 
 [data-theme='dark'] .duplicate-option-btn--primary {
-  color: #d6efe5;
+  color: #ede9fe;
 }
 
 [data-theme='dark'] .duplicate-option-btn--primary span {
-  color: #a9d5c5;
+  color: #c4b5fd;
 }
 
 [data-theme='dark'] .toast-banner {
-  background: #2a3430;
+  background: #2b243a;
   border: 1px solid var(--border);
+}
+
+
+[data-theme='dark'] .theme-slider-btn--active {
+  color: #16131e;
+}
+
+[data-theme='dark'] .nav-scan-btn {
+  color: #ffffff;
 }

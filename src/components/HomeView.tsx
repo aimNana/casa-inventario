@@ -174,7 +174,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     : 'ripiani';
 
             return (
-              <article key={loc.id} className="location-card">
+              <article
+                key={loc.id}
+                className="location-card"
+                style={
+                  {
+                    '--card-border-light': meta.borderLight,
+                    '--card-border-dark': meta.borderDark,
+                    '--slot-bg-light': meta.slotBgLight,
+                    '--slot-bg-dark': meta.slotBgDark
+                  } as React.CSSProperties
+                }
+              >
                 <button
                   type="button"
                   className="location-card-main"

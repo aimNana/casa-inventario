@@ -8,12 +8,12 @@ import {
   User
 } from 'firebase/auth';
 import {
-  Home,
-  QrCode,
-  Search,
-  Settings,
-  ShoppingBasket
-} from 'lucide-react';
+  NavHomeIcon,
+  NavScanIcon,
+  NavSearchIcon,
+  NavSettingsIcon,
+  NavShoppingIcon
+} from './components/NavIcons';
 import { AuthGateView } from './components/AuthGateView';
 import { DuplicateItemModal } from './components/DuplicateItemModal';
 import { HomeView } from './components/HomeView';
@@ -176,7 +176,7 @@ export const App: React.FC = () => {
       document.documentElement.setAttribute('data-theme', resolved);
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
-        themeMeta.setAttribute('content', resolved === 'dark' ? '#141917' : '#F7F4EF');
+        themeMeta.setAttribute('content', resolved === 'dark' ? '#16131E' : '#FBF8FD');
       }
     };
 
@@ -1359,7 +1359,7 @@ export const App: React.FC = () => {
           className={`nav-item ${activeTab === 'home' ? 'nav-item--active' : ''}`}
           onClick={() => handleSelectTab('home')}
         >
-          <Home size={21} />
+          <NavHomeIcon />
           <span>Casa</span>
         </button>
 
@@ -1368,7 +1368,7 @@ export const App: React.FC = () => {
           className={`nav-item ${activeTab === 'search' ? 'nav-item--active' : ''}`}
           onClick={() => handleSelectTab('search')}
         >
-          <Search size={21} />
+          <NavSearchIcon />
           <span>Cerca</span>
         </button>
 
@@ -1378,7 +1378,7 @@ export const App: React.FC = () => {
           onClick={() => handleSelectTab('scan')}
           aria-label="Apri scanner o aggiungi prodotto"
         >
-          <QrCode size={24} />
+          <NavScanIcon />
         </button>
 
         <button
@@ -1387,7 +1387,7 @@ export const App: React.FC = () => {
           onClick={() => handleSelectTab('shopping')}
         >
           <span className="nav-icon-badge-wrap">
-            <ShoppingBasket size={21} />
+            <NavShoppingIcon />
             {shoppingList.length > 0 && (
               <span className="nav-badge">{shoppingList.length}</span>
             )}
@@ -1400,7 +1400,7 @@ export const App: React.FC = () => {
           className={`nav-item ${activeTab === 'settings' ? 'nav-item--active' : ''}`}
           onClick={() => handleSelectTab('settings')}
         >
-          <Settings size={21} />
+          <NavSettingsIcon />
           <span>Altro</span>
         </button>
       </nav>

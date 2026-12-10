@@ -55,6 +55,10 @@ export interface FurnitureMeta {
   compartmentTerm: 'Ripiano' | 'Cassetto' | 'Scomparto';
   defaultCompartments: number;
   defaultColor: string;
+  slotBgLight: string;
+  slotBgDark: string;
+  borderLight: string;
+  borderDark: string;
 }
 
 export const FURNITURE_OPTIONS: FurnitureMeta[] = [
@@ -63,61 +67,89 @@ export const FURNITURE_OPTIONS: FurnitureMeta[] = [
     label: 'Frigo',
     compartmentTerm: 'Ripiano',
     defaultCompartments: 4,
-    defaultColor: '#4A90A4'
+    defaultColor: '#2563EB',
+    slotBgLight: '#EFF6FF',
+    slotBgDark: '#1A243B',
+    borderLight: '#BFDBFE',
+    borderDark: '#3B82F6'
   },
   {
     kind: 'freezer',
     label: 'Freezer',
     compartmentTerm: 'Cassetto',
     defaultCompartments: 3,
-    defaultColor: '#5B8FB9'
+    defaultColor: '#0284C7',
+    slotBgLight: '#ECFEFF',
+    slotBgDark: '#142734',
+    borderLight: '#A5F3FC',
+    borderDark: '#06B6D4'
   },
   {
     kind: 'pantry',
     label: 'Dispensa',
     compartmentTerm: 'Ripiano',
     defaultCompartments: 4,
-    defaultColor: '#C87D55'
+    defaultColor: '#EA580C',
+    slotBgLight: '#FFF7ED',
+    slotBgDark: '#2A1D18',
+    borderLight: '#FED7AA',
+    borderDark: '#F97316'
   },
   {
     kind: 'cabinet',
     label: 'Armadietto',
     compartmentTerm: 'Ripiano',
     defaultCompartments: 3,
-    defaultColor: '#6D8B74'
+    defaultColor: '#059669',
+    slotBgLight: '#ECFDF5',
+    slotBgDark: '#142722',
+    borderLight: '#A7F3D0',
+    borderDark: '#10B981'
   },
   {
     kind: 'bathroom',
     label: 'Mobile bagno',
     compartmentTerm: 'Ripiano',
     defaultCompartments: 3,
-    defaultColor: '#5E8C8A'
+    defaultColor: '#0D9488',
+    slotBgLight: '#F0FDFA',
+    slotBgDark: '#14272A',
+    borderLight: '#99F6E4',
+    borderDark: '#14B8A6'
   },
   {
     kind: 'drawers',
     label: 'Cassettiera',
     compartmentTerm: 'Cassetto',
     defaultCompartments: 4,
-    defaultColor: '#9A7B5C'
+    defaultColor: '#D97706',
+    slotBgLight: '#FEFCE8',
+    slotBgDark: '#282115',
+    borderLight: '#FDE68A',
+    borderDark: '#F59E0B'
   },
   {
     kind: 'box',
     label: 'Scatola / Altro',
     compartmentTerm: 'Scomparto',
     defaultCompartments: 2,
-    defaultColor: '#8A7E72'
+    defaultColor: '#DB2777',
+    slotBgLight: '#FDF2F8',
+    slotBgDark: '#2A1828',
+    borderLight: '#FBCFE8',
+    borderDark: '#EC4899'
   }
 ];
 
 export const LOCATION_COLORS = [
-  '#4A90A4',
-  '#5B8FB9',
-  '#2F6F5E',
-  '#6D8B74',
-  '#C87D55',
-  '#D49A45',
-  '#B85C5C',
-  '#7D6B91'
+  '#2563EB',
+  '#0284C7',
+  '#059669',
+  '#0D9488',
+  '#EA580C',
+  '#D97706',
+  '#DB2777',
+  '#8B5CF6'
 ];
 
 export const QUICK_UNITS = ['', 'pz', 'conf', 'L', 'g', 'kg'] as const;
