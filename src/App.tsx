@@ -1,0 +1,1309 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  User
+} from 'firebase/auth';
+import {
+  Home,
+  QrCode,
+  Search,
+  Settings,
+  ShoppingBasket
+} from 'lucide-react';
+import { AuthGateView } from './components/AuthGateView';
+import { DuplicateItemModal } from './components/DuplicateItemModal';
+import { HomeView } from './components/HomeView';
+import { ItemDraft, ItemEditorModal } from './components/ItemEditorModal';
+import { LocationDetailView } from './components/LocationDetailView';
+import { LocationEditorModal } from './components/LocationEditorModal';
+import { ScanAndQuickAddView } from './components/ScanAndQuickAddView';
+import { SearchView } from './components/SearchView';
+import { SettingsView } from './components/SettingsView';
+import { ShoppingView } from './components/ShoppingView';
+import { createId } from './data/defaultLocations';
+import {
+  BarcodeProductInfo,
+  loadBarcodeCatalog,
+  mergeCatalogIntoLocal
+} from './services/barcodeLookup';
+import { auth, googleProvider } from './services/firebase';
+import {
+  cloudAdjustItemDelta,
+  cloudAdjustShoppingDelta,
+  cloudDeleteItem,
+  cloudDeleteLocation,
+  cloudDeleteShopping,
+  cloudReplaceAllData,
+  cloudSaveCatalogEntry,
+  cloudSaveItem,
+  cloudSaveLocation,
+  cloudSaveShopping,
+  seedCloudIfEmpty,
+  subscribeHousehold,
+  SyncStatus
+} from './services/firestoreSync';
+import { findCompartmentNames, normalizeName, roundQty } from './state/inventoryHelpers';
+import {
+  loadItems,
+  loadLocations,
+  loadShoppingList,
+  loadThemePreference,
+  resetAllDemoData,
+  saveItems,
+  saveLocations,
+  saveShoppingList,
+  saveThemePreference,
+  ThemePreference
+} from './storage/localStore';
+import {
+  getFurnitureMeta,
+  InventoryItem,
+  Location,
+  ShoppingItem
+} from './types/inventory';
+import {
+  buildBackupPayload,
+  CasaMiaBackup,
+  downloadBackupFile
+} from './utils/backup';
+
+type TabKey = 'home' | 'search' | 'scan' | 'shopping' | 'settings';
+
+type ItemModalState =
+  | { kind: 'create'; locationId: string; compartmentId: string }
+  | { kind: 'edit'; item: InventoryItem }
+  | { kind: 'place-shopping'; shoppingItem: ShoppingItem }
+  | null;
+
+interface ToastState {
+  message: string;
+  undo?: () => void;
+}
+
+interface DuplicateConflictState {
+  draft: ItemDraft;
+  existingItem: InventoryItem;
+  shoppingIdToRemove?: string;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export const App: React.FC = () => {
+  // Auth & Sync state
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [localOnlyMode, setLocalOnlyMode] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+
+  // Household data state
+  const [locations, setLocations] = useState<Location[]>(() => loadLocations());
+  const [items, setItems] = useState<InventoryItem[]>(() => loadItems(loadLocations()));
+  const [shoppingList, setShoppingList] = useState<ShoppingItem[]>(() =>
+    loadShoppingList(loadLocations())
+  );
+  const [barcodeCount, setBarcodeCount] = useState<number>(
+    () => Object.keys(loadBarcodeCatalog()).length
+  );
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
+    loadThemePreference()
+  );
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(
+    null
+  );
+
+  // Navigation & UI state
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [selectedLocationId, setSelectedLocationId] = useState<string | null>(null);
+  const [focusedCompartmentId, setFocusedCompartmentId] = useState<string | null>(null);
+  const [locationEditorTarget, setLocationEditorTarget] = useState<Location | 'new' | null>(null);
+  const [itemModal, setItemModal] = useState<ItemModalState>(null);
+  const [duplicateConflict, setDuplicateConflict] =
+    useState<DuplicateConflictState | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const isCloudActive = Boolean(user && !localOnlyMode && !permissionDenied);
+
+  useEffect(() => {
+    saveThemePreference(themePreference);
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const applyTheme = () => {
+      const resolved =
+        themePreference === 'auto'
+          ? media.matches
+            ? 'dark'
+            : 'light'
+          : themePreference;
+      document.documentElement.setAttribute('data-theme', resolved);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', resolved === 'dark' ? '#141917' : '#F7F4EF');
+      }
+    };
+
+    applyTheme();
+    if (themePreference === 'auto') {
+      media.addEventListener('change', applyTheme);
+      return () => media.removeEventListener('change', applyTheme);
+    }
+  }, [themePreference]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    void getRedirectResult(auth).catch((err: { message?: string }) => {
+      if (err?.message) {
+        setAuthError('Accesso Google non completato. Riprova.');
+      }
+    });
+
+    const unsub = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setPermissionDenied(false);
+      if (nextUser) {
+        setLocalOnlyMode(false);
+        setAuthError(null);
+      }
+      setAuthReady(true);
+    });
+
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!user || localOnlyMode) return;
+
+    let cancelled = false;
+    let unsubscribe = () => {};
+
+    const startSync = async () => {
+      const localLocs = loadLocations();
+      const localIts = loadItems(localLocs);
+      const localShop = loadShoppingList(localLocs);
+      const localCat = loadBarcodeCatalog();
+
+      await seedCloudIfEmpty({
+        locations: localLocs,
+        items: localIts,
+        shoppingList: localShop,
+        catalog: localCat
+      });
+
+      if (cancelled) return;
+
+      unsubscribe = subscribeHousehold({
+        onLocations: (nextLocs) => {
+          setLocations(nextLocs);
+          saveLocations(nextLocs);
+        },
+        onItems: (nextItems) => {
+          setItems(nextItems);
+          saveItems(nextItems);
+        },
+        onShopping: (nextShop) => {
+          setShoppingList(nextShop);
+          saveShoppingList(nextShop);
+        },
+        onCatalog: (remoteCat) => {
+          mergeCatalogIntoLocal(remoteCat);
+          setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
+        },
+        onSyncStatus: (status) => {
+          setSyncStatus(status);
+        },
+        onPermissionDenied: () => {
+          setPermissionDenied(true);
+        }
+      });
+    };
+
+    void startSync();
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [user, localOnlyMode]);
+
+  // Keep localStorage mirrored when editing locally
+  useEffect(() => {
+    if (!isCloudActive) {
+      saveLocations(locations);
+    }
+  }, [locations, isCloudActive]);
+
+  useEffect(() => {
+    if (!isCloudActive) {
+      saveItems(items);
+    }
+  }, [items, isCloudActive]);
+
+  useEffect(() => {
+    if (!isCloudActive) {
+      saveShoppingList(shoppingList);
+    }
+  }, [shoppingList, isCloudActive]);
+
+  const handleGoogleSignIn = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      if (code !== 'auth/popup-closed-by-user') {
+        setAuthError('Accesso con Google non riuscito. Controlla la connessione e riprova.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await signOut(auth);
+      setPermissionDenied(false);
+      setLocalOnlyMode(false);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const showToast = (message: string, undo?: () => void) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, undo });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 4500);
+  };
+
+  const selectedLocation =
+    locations.find((loc) => loc.id === selectedLocationId) ?? null;
+
+  const handleSaveLocation = (saved: Location) => {
+    setLocations((prev) => {
+      const exists = prev.some((loc) => loc.id === saved.id);
+      if (exists) {
+        return prev.map((loc) => (loc.id === saved.id ? saved : loc));
+      }
+      return [...prev, saved];
+    });
+    if (isCloudActive) {
+      void cloudSaveLocation(saved);
+    }
+    setLocationEditorTarget(null);
+    setSelectedLocationId(saved.id);
+    setFocusedCompartmentId(saved.compartments[0]?.id ?? null);
+    setActiveTab('home');
+  };
+
+  const handleDeleteLocation = (locationId: string) => {
+    const itemIdsToDelete = items
+      .filter((item) => item.locationId === locationId)
+      .map((item) => item.id);
+
+    setLocations((prev) => prev.filter((loc) => loc.id !== locationId));
+    setItems((prev) => prev.filter((item) => item.locationId !== locationId));
+
+    if (isCloudActive) {
+      void cloudDeleteLocation(locationId, itemIdsToDelete);
+    }
+
+    if (selectedLocationId === locationId) {
+      setSelectedLocationId(null);
+      setFocusedCompartmentId(null);
+    }
+    setLocationEditorTarget(null);
+  };
+
+  const handleQuickAddCompartment = (locationId: string) => {
+    const target = locations.find((loc) => loc.id === locationId);
+    if (!target) return;
+    const meta = getFurnitureMeta(target.kind);
+    const nextOrder = target.compartments.length;
+    const updatedLoc: Location = {
+      ...target,
+      compartments: [
+        ...target.compartments,
+        {
+          id: createId('comp'),
+          name: `${meta.compartmentTerm} ${nextOrder + 1}`,
+          order: nextOrder
+        }
+      ]
+    };
+
+    setLocations((prev) =>
+      prev.map((loc) => (loc.id === locationId ? updatedLoc : loc))
+    );
+    if (isCloudActive) {
+      void cloudSaveLocation(updatedLoc);
+    }
+  };
+
+  const moveItemToShopping = (targetItem: InventoryItem) => {
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      targetItem.locationId,
+      targetItem.compartmentId
+    );
+    const existingShop = shoppingList.find(
+      (s) =>
+        s.source === 'inventory' &&
+        normalizeName(s.name) === normalizeName(targetItem.name) &&
+        s.originCompartmentId === targetItem.compartmentId
+    );
+
+    const newEntry: ShoppingItem | null = existingShop
+      ? null
+      : {
+          id: createId('shop'),
+          name: targetItem.name,
+          unit: targetItem.unit,
+          quantityToBuy: 1,
+          source: 'inventory',
+          originLocationId: targetItem.locationId,
+          originCompartmentId: targetItem.compartmentId,
+          originLocationName: locationName,
+          originCompartmentName: compartmentName,
+          barcode: targetItem.barcode,
+          addedAt: Date.now()
+        };
+
+    setItems((prev) => prev.filter((item) => item.id !== targetItem.id));
+    setShoppingList((prev) => {
+      if (existingShop) {
+        return prev.map((s) =>
+          s.id === existingShop.id ? { ...s, quantityToBuy: s.quantityToBuy + 1 } : s
+        );
+      }
+      return newEntry ? [newEntry, ...prev] : prev;
+    });
+
+    if (isCloudActive) {
+      void cloudDeleteItem(targetItem.id);
+      if (existingShop) {
+        void cloudAdjustShoppingDelta(existingShop.id, 1);
+      } else if (newEntry) {
+        void cloudSaveShopping(newEntry);
+      }
+    }
+
+    showToast(`"${targetItem.name}" finito → spostato in Da riprendere`, () => {
+      const restoredItem: InventoryItem = {
+        ...targetItem,
+        quantity: Math.max(1, targetItem.quantity),
+        updatedAt: Date.now()
+      };
+      setItems((prev) => [restoredItem, ...prev.filter((i) => i.id !== restoredItem.id)]);
+      if (existingShop) {
+        setShoppingList((prev) =>
+          prev.map((s) =>
+            s.id === existingShop.id
+              ? { ...s, quantityToBuy: Math.max(1, s.quantityToBuy - 1) }
+              : s
+          )
+        );
+      } else if (newEntry) {
+        setShoppingList((prev) => prev.filter((s) => s.id !== newEntry.id));
+      }
+
+      if (isCloudActive) {
+        void cloudSaveItem(restoredItem);
+        if (existingShop) {
+          void cloudAdjustShoppingDelta(existingShop.id, -1);
+        } else if (newEntry) {
+          void cloudDeleteShopping(newEntry.id);
+        }
+      }
+      setToast(null);
+    });
+  };
+
+  const handleAdjustItem = (itemId: string, delta: number) => {
+    const target = items.find((item) => item.id === itemId);
+    if (!target) return;
+
+    const nextQty = roundQty(target.quantity + delta);
+    if (nextQty <= 0) {
+      moveItemToShopping(target);
+      return;
+    }
+
+    const now = Date.now();
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === itemId ? { ...item, quantity: nextQty, updatedAt: now } : item
+      )
+    );
+    if (isCloudActive) {
+      void cloudAdjustItemDelta(itemId, delta);
+    }
+  };
+
+  const upsertInventoryItem = (draft: ItemDraft) => {
+    const now = Date.now();
+    if (draft.id) {
+      const existingById = items.find((i) => i.id === draft.id);
+      if (!existingById) return;
+      const updated: InventoryItem = {
+        ...existingById,
+        name: draft.name,
+        quantity: draft.quantity,
+        unit: draft.unit,
+        locationId: draft.locationId,
+        compartmentId: draft.compartmentId,
+        barcode: draft.barcode ?? existingById.barcode,
+        expiryDate: draft.expiryDate,
+        photoDataUrl: draft.photoDataUrl,
+        updatedAt: now
+      };
+      setItems((prev) => prev.map((item) => (item.id === draft.id ? updated : item)));
+      if (isCloudActive) {
+        void cloudSaveItem(updated);
+      }
+      return;
+    }
+
+    const existingSameShelf = items.find(
+      (item) =>
+        item.locationId === draft.locationId &&
+        item.compartmentId === draft.compartmentId &&
+        (normalizeName(item.name) === normalizeName(draft.name) ||
+          (Boolean(draft.barcode) && item.barcode === draft.barcode))
+    );
+
+    if (existingSameShelf) {
+      const updated: InventoryItem = {
+        ...existingSameShelf,
+        quantity: existingSameShelf.quantity + draft.quantity,
+        unit: draft.unit ?? existingSameShelf.unit,
+        barcode: draft.barcode ?? existingSameShelf.barcode,
+        expiryDate: draft.expiryDate ?? existingSameShelf.expiryDate,
+        photoDataUrl: draft.photoDataUrl ?? existingSameShelf.photoDataUrl,
+        updatedAt: now
+      };
+      setItems((prev) =>
+        prev.map((item) => (item.id === existingSameShelf.id ? updated : item))
+      );
+      if (isCloudActive) {
+        if (draft.unit || draft.barcode || draft.expiryDate || draft.photoDataUrl) {
+          void cloudSaveItem(updated);
+        } else {
+          void cloudAdjustItemDelta(existingSameShelf.id, draft.quantity);
+        }
+      }
+      return;
+    }
+
+    const created: InventoryItem = {
+      id: createId('item'),
+      name: draft.name,
+      quantity: draft.quantity,
+      unit: draft.unit,
+      locationId: draft.locationId,
+      compartmentId: draft.compartmentId,
+      barcode: draft.barcode,
+      expiryDate: draft.expiryDate,
+      photoDataUrl: draft.photoDataUrl,
+      updatedAt: now
+    };
+    setItems((prev) => [created, ...prev]);
+    if (isCloudActive) {
+      void cloudSaveItem(created);
+    }
+  };
+
+  const tryUpsertWithDuplicateCheck = (
+    draft: ItemDraft,
+    shoppingIdToRemove?: string
+  ) => {
+    const conflict = items.find(
+      (item) =>
+        item.id !== draft.id &&
+        item.compartmentId !== draft.compartmentId &&
+        (normalizeName(item.name) === normalizeName(draft.name) ||
+          (Boolean(draft.barcode) && item.barcode === draft.barcode))
+    );
+
+    if (conflict) {
+      setDuplicateConflict({
+        draft,
+        existingItem: conflict,
+        shoppingIdToRemove
+      });
+      return false;
+    }
+
+    upsertInventoryItem(draft);
+    if (shoppingIdToRemove) {
+      setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
+      if (isCloudActive) {
+        void cloudDeleteShopping(shoppingIdToRemove);
+      }
+    }
+    return true;
+  };
+
+  const handleQuickHubSaveItem = (draft: ItemDraft) => {
+    const ok = tryUpsertWithDuplicateCheck(draft);
+    if (ok) {
+      showToast(`Salvato "${draft.name}"`);
+    }
+    return ok;
+  };
+
+  const handleSaveCatalogEntry = (entry: BarcodeProductInfo) => {
+    setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
+    if (isCloudActive) {
+      void cloudSaveCatalogEntry(entry);
+    }
+  };
+
+  const handleBulkAddItems = (
+    entries: Array<{ name: string; quantity: number; unit?: string }>,
+    locationId: string,
+    compartmentId: string
+  ) => {
+    const now = Date.now();
+    let createdCount = 0;
+    let mergedElsewhereCount = 0;
+    const itemsToCreate: InventoryItem[] = [];
+    const deltaAdjustments: Array<{ id: string; delta: number }> = [];
+
+    const working = [...items];
+
+    for (const entry of entries) {
+      const norm = normalizeName(entry.name);
+      const sameShelfIdx = working.findIndex(
+        (i) => i.compartmentId === compartmentId && normalizeName(i.name) === norm
+      );
+      if (sameShelfIdx !== -1) {
+        const target = working[sameShelfIdx];
+        working[sameShelfIdx] = {
+          ...target,
+          quantity: target.quantity + entry.quantity,
+          updatedAt: now
+        };
+        deltaAdjustments.push({ id: target.id, delta: entry.quantity });
+        continue;
+      }
+
+      const otherShelfIdx = working.findIndex((i) => normalizeName(i.name) === norm);
+      if (otherShelfIdx !== -1) {
+        const target = working[otherShelfIdx];
+        working[otherShelfIdx] = {
+          ...target,
+          quantity: target.quantity + entry.quantity,
+          updatedAt: now
+        };
+        deltaAdjustments.push({ id: target.id, delta: entry.quantity });
+        mergedElsewhereCount += 1;
+        continue;
+      }
+
+      const newItem: InventoryItem = {
+        id: createId('item'),
+        name: entry.name,
+        quantity: entry.quantity,
+        unit: entry.unit,
+        locationId,
+        compartmentId,
+        updatedAt: now
+      };
+      working.unshift(newItem);
+      itemsToCreate.push(newItem);
+      createdCount += 1;
+    }
+
+    setItems(working);
+
+    if (isCloudActive) {
+      itemsToCreate.forEach((item) => void cloudSaveItem(item));
+      deltaAdjustments.forEach(({ id, delta }) => void cloudAdjustItemDelta(id, delta));
+    }
+
+    if (mergedElsewhereCount > 0) {
+      showToast(
+        `Lista salvata: ${createdCount} nuovi, ${mergedElsewhereCount} sommati dove erano già`
+      );
+    } else {
+      showToast(`Aggiunti ${entries.length} prodotti`);
+    }
+  };
+
+  const handleQuickAddItem = (
+    name: string,
+    locationId: string,
+    compartmentId: string
+  ) => {
+    const added = tryUpsertWithDuplicateCheck({
+      name,
+      quantity: 1,
+      locationId,
+      compartmentId
+    });
+    if (added) {
+      showToast(`Aggiunto "${name}"`);
+    }
+  };
+
+  const handleSaveItemModal = (draft: ItemDraft) => {
+    const shoppingId =
+      itemModal?.kind === 'place-shopping' ? itemModal.shoppingItem.id : undefined;
+    const saved = tryUpsertWithDuplicateCheck(draft, shoppingId);
+    if (saved && shoppingId) {
+      const { locationName, compartmentName } = findCompartmentNames(
+        locations,
+        draft.locationId,
+        draft.compartmentId
+      );
+      if (locationName && compartmentName) {
+        showToast(`"${draft.name}" messo in ${locationName} → ${compartmentName}`);
+      }
+    }
+    setItemModal(null);
+  };
+
+  const handleResolveDuplicateMergeExisting = () => {
+    if (!duplicateConflict) return;
+    const { draft, existingItem, shoppingIdToRemove } = duplicateConflict;
+    const now = Date.now();
+    const updatedExisting: InventoryItem = {
+      ...existingItem,
+      quantity: existingItem.quantity + draft.quantity,
+      unit: existingItem.unit ?? draft.unit,
+      barcode: existingItem.barcode ?? draft.barcode,
+      updatedAt: now
+    };
+
+    setItems((prev) =>
+      prev
+        .filter((item) => item.id !== draft.id)
+        .map((item) => (item.id === existingItem.id ? updatedExisting : item))
+    );
+    if (shoppingIdToRemove) {
+      setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
+    }
+
+    if (isCloudActive) {
+      if (draft.id) void cloudDeleteItem(draft.id);
+      void cloudSaveItem(updatedExisting);
+      if (shoppingIdToRemove) void cloudDeleteShopping(shoppingIdToRemove);
+    }
+
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      existingItem.locationId,
+      existingItem.compartmentId
+    );
+    showToast(
+      `Sommato in ${locationName ?? ''} → ${compartmentName ?? 'altro ripiano'}`
+    );
+    setDuplicateConflict(null);
+  };
+
+  const handleResolveDuplicateMoveHere = () => {
+    if (!duplicateConflict) return;
+    const { draft, existingItem, shoppingIdToRemove } = duplicateConflict;
+    const now = Date.now();
+    const movedExisting: InventoryItem = {
+      ...existingItem,
+      locationId: draft.locationId,
+      compartmentId: draft.compartmentId,
+      quantity: existingItem.quantity + draft.quantity,
+      unit: draft.unit ?? existingItem.unit,
+      barcode: draft.barcode ?? existingItem.barcode,
+      updatedAt: now
+    };
+
+    setItems((prev) =>
+      prev
+        .filter((item) => item.id !== draft.id)
+        .map((item) => (item.id === existingItem.id ? movedExisting : item))
+    );
+    if (shoppingIdToRemove) {
+      setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
+    }
+
+    if (isCloudActive) {
+      if (draft.id) void cloudDeleteItem(draft.id);
+      void cloudSaveItem(movedExisting);
+      if (shoppingIdToRemove) void cloudDeleteShopping(shoppingIdToRemove);
+    }
+
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      draft.locationId,
+      draft.compartmentId
+    );
+    showToast(
+      `Spostato e sommato in ${locationName ?? ''} → ${compartmentName ?? 'qui'}`
+    );
+    setDuplicateConflict(null);
+  };
+
+  const handleResolveDuplicateKeepBoth = () => {
+    if (!duplicateConflict) return;
+    const { draft, shoppingIdToRemove } = duplicateConflict;
+    upsertInventoryItem(draft);
+    if (shoppingIdToRemove) {
+      setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
+      if (isCloudActive) void cloudDeleteShopping(shoppingIdToRemove);
+    }
+    showToast(`Aggiunto "${draft.name}" anche qui`);
+    setDuplicateConflict(null);
+  };
+
+  const handleDeleteItem = (itemId: string) => {
+    const target = items.find((item) => item.id === itemId);
+    setItems((prev) => prev.filter((item) => item.id !== itemId));
+    if (isCloudActive) {
+      void cloudDeleteItem(itemId);
+    }
+    setItemModal(null);
+
+    if (target) {
+      showToast(`Eliminato "${target.name}"`, () => {
+        const restored = { ...target, updatedAt: Date.now() };
+        setItems((prev) => [restored, ...prev.filter((i) => i.id !== restored.id)]);
+        if (isCloudActive) {
+          void cloudSaveItem(restored);
+        }
+        setToast(null);
+      });
+    }
+  };
+
+  const handleAddManualShopping = (name: string) => {
+    const existing = shoppingList.find(
+      (s) => normalizeName(s.name) === normalizeName(name)
+    );
+    if (existing) {
+      setShoppingList((prev) =>
+        prev.map((s) =>
+          s.id === existing.id ? { ...s, quantityToBuy: s.quantityToBuy + 1 } : s
+        )
+      );
+      if (isCloudActive) {
+        void cloudAdjustShoppingDelta(existing.id, 1);
+      }
+      return;
+    }
+
+    const created: ShoppingItem = {
+      id: createId('shop'),
+      name,
+      quantityToBuy: 1,
+      source: 'manual',
+      addedAt: Date.now()
+    };
+    setShoppingList((prev) => [created, ...prev]);
+    if (isCloudActive) {
+      void cloudSaveShopping(created);
+    }
+  };
+
+  const handleAdjustShoppingQty = (shoppingId: string, delta: number) => {
+    const target = shoppingList.find((s) => s.id === shoppingId);
+    if (!target) return;
+    const nextQty = Math.max(1, target.quantityToBuy + delta);
+    if (nextQty === target.quantityToBuy) return;
+
+    setShoppingList((prev) =>
+      prev.map((s) => (s.id === shoppingId ? { ...s, quantityToBuy: nextQty } : s))
+    );
+    if (isCloudActive) {
+      void cloudAdjustShoppingDelta(shoppingId, delta);
+    }
+  };
+
+  const handleRestockItem = (shoppingItem: ShoppingItem) => {
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      shoppingItem.originLocationId,
+      shoppingItem.originCompartmentId
+    );
+
+    if (
+      shoppingItem.originLocationId &&
+      shoppingItem.originCompartmentId &&
+      locationName &&
+      compartmentName
+    ) {
+      upsertInventoryItem({
+        name: shoppingItem.name,
+        quantity: shoppingItem.quantityToBuy,
+        unit: shoppingItem.unit,
+        locationId: shoppingItem.originLocationId,
+        compartmentId: shoppingItem.originCompartmentId,
+        barcode: shoppingItem.barcode
+      });
+      setShoppingList((prev) => prev.filter((s) => s.id !== shoppingItem.id));
+      if (isCloudActive) {
+        void cloudDeleteShopping(shoppingItem.id);
+      }
+      showToast(
+        `"${shoppingItem.name}" rimesso in ${locationName} → ${compartmentName}`
+      );
+      return;
+    }
+
+    setItemModal({ kind: 'place-shopping', shoppingItem });
+  };
+
+  const handleRemoveShoppingItem = (shoppingId: string) => {
+    setShoppingList((prev) => prev.filter((s) => s.id !== shoppingId));
+    if (isCloudActive) {
+      void cloudDeleteShopping(shoppingId);
+    }
+  };
+
+  const handleCopyShoppingList = async () => {
+    if (shoppingList.length === 0) return;
+    const lines = shoppingList.map((s) => {
+      const qtyPart = s.quantityToBuy > 1 ? ` ×${s.quantityToBuy}` : '';
+      const unitPart = s.unit ? ` (${s.unit})` : '';
+      return `• ${s.name}${qtyPart}${unitPart}`;
+    });
+    const text = `Da riprendere:\n${lines.join('\n')}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Lista spesa copiata negli appunti');
+    } catch {
+      showToast('Impossibile copiare automaticamente');
+    }
+  };
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
+
+  const handleJumpToLocation = (locationId: string, compartmentId: string) => {
+    setSelectedLocationId(locationId);
+    setFocusedCompartmentId(compartmentId);
+    setActiveTab('home');
+  };
+
+  const handleExportBackup = () => {
+    const payload = buildBackupPayload({
+      locations,
+      items,
+      shoppingList,
+      catalog: loadBarcodeCatalog()
+    });
+    downloadBackupFile(payload);
+    showToast('Backup JSON scaricato');
+  };
+
+  const handleImportBackup = (
+    backup: CasaMiaBackup,
+    mode: 'replace' | 'merge'
+  ) => {
+    if (mode === 'replace') {
+      setLocations(backup.locations);
+      setItems(backup.items);
+      setShoppingList(backup.shoppingList);
+      saveLocations(backup.locations);
+      saveItems(backup.items);
+      saveShoppingList(backup.shoppingList);
+      mergeCatalogIntoLocal(backup.catalog);
+      setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
+      if (isCloudActive) {
+        void cloudReplaceAllData({
+          locations: backup.locations,
+          items: backup.items,
+          shoppingList: backup.shoppingList,
+          catalog: backup.catalog
+        });
+      }
+      setSelectedLocationId(null);
+      setFocusedCompartmentId(null);
+      showToast('Backup ripristinato completamente');
+      return;
+    }
+
+    const mergedLocs = [...locations];
+    backup.locations.forEach((loc) => {
+      if (!mergedLocs.some((existing) => existing.id === loc.id)) {
+        mergedLocs.push(loc);
+      }
+    });
+
+    const mergedItems = [...items];
+    backup.items.forEach((item) => {
+      if (!mergedItems.some((existing) => existing.id === item.id)) {
+        mergedItems.push(item);
+      }
+    });
+
+    const mergedShop = [...shoppingList];
+    backup.shoppingList.forEach((entry) => {
+      if (!mergedShop.some((existing) => existing.id === entry.id)) {
+        mergedShop.push(entry);
+      }
+    });
+
+    setLocations(mergedLocs);
+    setItems(mergedItems);
+    setShoppingList(mergedShop);
+    mergeCatalogIntoLocal(backup.catalog);
+    setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
+
+    if (isCloudActive) {
+      mergedLocs.forEach((loc) => void cloudSaveLocation(loc));
+      mergedItems.forEach((item) => void cloudSaveItem(item));
+      mergedShop.forEach((entry) => void cloudSaveShopping(entry));
+      Object.values(backup.catalog).forEach((cat) => void cloudSaveCatalogEntry(cat));
+    }
+
+    showToast('Dati del backup uniti a quelli attuali');
+  };
+
+  const handleResetDemo = () => {
+    const fresh = resetAllDemoData();
+    setLocations(fresh.locations);
+    setItems(fresh.items);
+    setShoppingList(fresh.shoppingList);
+    if (isCloudActive) {
+      void cloudReplaceAllData(fresh);
+    }
+    setSelectedLocationId(null);
+    setFocusedCompartmentId(null);
+    setActiveTab('home');
+    showToast('Dati di esempio ripristinati');
+  };
+
+  const handleSelectTab = (tab: TabKey) => {
+    setActiveTab(tab);
+    if (tab !== 'home') {
+      setSelectedLocationId(null);
+      setFocusedCompartmentId(null);
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <div className="auth-gate-shell">
+        <div className="auth-gate-card">
+          <p>Caricamento Casa Mia...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (permissionDenied && user && !localOnlyMode) {
+    return (
+      <AuthGateView
+        mode="unauthorized"
+        userEmail={user.email}
+        authBusy={authBusy}
+        onGoogleSignIn={() => void handleGoogleSignIn()}
+        onSignOut={() => void handleSignOut()}
+        onUseLocalOnly={() => setLocalOnlyMode(true)}
+      />
+    );
+  }
+
+  if (!user && !localOnlyMode) {
+    return (
+      <AuthGateView
+        mode="signed-out"
+        authBusy={authBusy}
+        errorMessage={authError}
+        onGoogleSignIn={() => void handleGoogleSignIn()}
+        onSignOut={() => void handleSignOut()}
+        onUseLocalOnly={() => setLocalOnlyMode(true)}
+      />
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      <main className="app-content">
+        {activeTab === 'home' && !selectedLocation && (
+          <HomeView
+            locations={locations}
+            items={items}
+            syncBadge={{
+              mode: isCloudActive ? 'cloud' : 'local',
+              status: syncStatus
+            }}
+            onSelectLocation={(id, compartmentId) => {
+              setSelectedLocationId(id);
+              setFocusedCompartmentId(compartmentId ?? null);
+            }}
+            onAddLocation={() => setLocationEditorTarget('new')}
+            onEditLocation={(loc) => setLocationEditorTarget(loc)}
+          />
+        )}
+
+        {activeTab === 'home' && selectedLocation && (
+          <LocationDetailView
+            location={selectedLocation}
+            allLocations={locations}
+            items={items}
+            initialCompartmentId={focusedCompartmentId}
+            onBack={() => {
+              setSelectedLocationId(null);
+              setFocusedCompartmentId(null);
+            }}
+            onEditLocation={() => setLocationEditorTarget(selectedLocation)}
+            onQuickAddCompartment={handleQuickAddCompartment}
+            onQuickAddItem={handleQuickAddItem}
+            onOpenFullAddItem={(locationId, compartmentId) =>
+              setItemModal({ kind: 'create', locationId, compartmentId })
+            }
+            onAdjustItem={handleAdjustItem}
+            onEditItem={(item) => setItemModal({ kind: 'edit', item })}
+            onDeleteItem={handleDeleteItem}
+          />
+        )}
+
+        {activeTab === 'search' && (
+          <SearchView
+            items={items}
+            shoppingList={shoppingList}
+            locations={locations}
+            onAdjustItem={handleAdjustItem}
+            onEditItem={(item) => setItemModal({ kind: 'edit', item })}
+            onDeleteItem={handleDeleteItem}
+            onJumpToLocation={handleJumpToLocation}
+            onRestockItem={handleRestockItem}
+          />
+        )}
+
+        {activeTab === 'scan' && (
+          <ScanAndQuickAddView
+            locations={locations}
+            items={items}
+            onSaveItem={handleQuickHubSaveItem}
+            onSaveCatalogEntry={handleSaveCatalogEntry}
+            onBulkAddItems={handleBulkAddItems}
+            onAdjustItem={handleAdjustItem}
+            onMoveToShopping={moveItemToShopping}
+            onNotify={(msg) => showToast(msg)}
+          />
+        )}
+
+        {activeTab === 'shopping' && (
+          <ShoppingView
+            shoppingList={shoppingList}
+            locations={locations}
+            onAddManual={handleAddManualShopping}
+            onAdjustShoppingQty={handleAdjustShoppingQty}
+            onRestockItem={handleRestockItem}
+            onPlaceManualItem={(shoppingItem) =>
+              setItemModal({ kind: 'place-shopping', shoppingItem })
+            }
+            onRemoveShoppingItem={handleRemoveShoppingItem}
+            onCopyList={() => void handleCopyShoppingList()}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            user={
+              user
+                ? {
+                    displayName: user.displayName,
+                    email: user.email,
+                    photoURL: user.photoURL
+                  }
+                : null
+            }
+            localOnlyMode={localOnlyMode}
+            syncStatus={syncStatus}
+            themePreference={themePreference}
+            stats={{
+              locations: locations.length,
+              items: items.length,
+              shopping: shoppingList.length,
+              barcodes: barcodeCount
+            }}
+            onChangeTheme={setThemePreference}
+            onExportBackup={handleExportBackup}
+            onImportBackup={handleImportBackup}
+            canInstallPwa={installPrompt !== null}
+            onInstallPwa={() => void handleInstallPwa()}
+            onSignIn={() => {
+              setLocalOnlyMode(false);
+              void handleGoogleSignIn();
+            }}
+            onSignOut={() => void handleSignOut()}
+            onResetDemo={handleResetDemo}
+          />
+        )}
+      </main>
+
+      {toast && (
+        <div className="toast-banner" role="status" aria-live="polite">
+          <span>{toast.message}</span>
+          {toast.undo && (
+            <button type="button" className="toast-undo-btn" onClick={toast.undo}>
+              Annulla
+            </button>
+          )}
+        </div>
+      )}
+
+      <nav className="bottom-nav" aria-label="Navigazione principale">
+        <button
+          type="button"
+          className={`nav-item ${activeTab === 'home' ? 'nav-item--active' : ''}`}
+          onClick={() => handleSelectTab('home')}
+        >
+          <Home size={21} />
+          <span>Casa</span>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${activeTab === 'search' ? 'nav-item--active' : ''}`}
+          onClick={() => handleSelectTab('search')}
+        >
+          <Search size={21} />
+          <span>Cerca</span>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-scan-btn ${activeTab === 'scan' ? 'nav-scan-btn--active' : ''}`}
+          onClick={() => handleSelectTab('scan')}
+          aria-label="Apri scanner o aggiungi prodotto"
+        >
+          <QrCode size={24} />
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${activeTab === 'shopping' ? 'nav-item--active' : ''}`}
+          onClick={() => handleSelectTab('shopping')}
+        >
+          <span className="nav-icon-badge-wrap">
+            <ShoppingBasket size={21} />
+            {shoppingList.length > 0 && (
+              <span className="nav-badge">{shoppingList.length}</span>
+            )}
+          </span>
+          <span>Spesa</span>
+        </button>
+
+        <button
+          type="button"
+          className={`nav-item ${activeTab === 'settings' ? 'nav-item--active' : ''}`}
+          onClick={() => handleSelectTab('settings')}
+        >
+          <Settings size={21} />
+          <span>Altro</span>
+        </button>
+      </nav>
+
+      {locationEditorTarget !== null && (
+        <LocationEditorModal
+          initialLocation={locationEditorTarget === 'new' ? null : locationEditorTarget}
+          onSave={handleSaveLocation}
+          onDelete={handleDeleteLocation}
+          onClose={() => setLocationEditorTarget(null)}
+        />
+      )}
+
+      {itemModal !== null && locations.length > 0 && (
+        <ItemEditorModal
+          mode={itemModal.kind}
+          initialItem={itemModal.kind === 'edit' ? itemModal.item : null}
+          initialName={
+            itemModal.kind === 'place-shopping' ? itemModal.shoppingItem.name : ''
+          }
+          initialQuantity={
+            itemModal.kind === 'place-shopping'
+              ? itemModal.shoppingItem.quantityToBuy
+              : 1
+          }
+          initialUnit={
+            itemModal.kind === 'place-shopping' ? itemModal.shoppingItem.unit ?? '' : ''
+          }
+          initialLocationId={
+            itemModal.kind === 'create'
+              ? itemModal.locationId
+              : itemModal.kind === 'place-shopping'
+                ? itemModal.shoppingItem.originLocationId
+                : undefined
+          }
+          initialCompartmentId={
+            itemModal.kind === 'create'
+              ? itemModal.compartmentId
+              : itemModal.kind === 'place-shopping'
+                ? itemModal.shoppingItem.originCompartmentId
+                : undefined
+          }
+          locations={locations}
+          onSave={handleSaveItemModal}
+          onMoveToShopping={
+            itemModal.kind === 'edit'
+              ? () => {
+                  moveItemToShopping(itemModal.item);
+                  setItemModal(null);
+                }
+              : undefined
+          }
+          onDelete={itemModal.kind === 'edit' ? handleDeleteItem : undefined}
+          onClose={() => setItemModal(null)}
+        />
+      )}
+
+      {duplicateConflict !== null && (
+        <DuplicateItemModal
+          draft={duplicateConflict.draft}
+          existingItem={duplicateConflict.existingItem}
+          locations={locations}
+          onMergeIntoExisting={handleResolveDuplicateMergeExisting}
+          onMoveHereAndMerge={handleResolveDuplicateMoveHere}
+          onKeepBoth={handleResolveDuplicateKeepBoth}
+          onClose={() => setDuplicateConflict(null)}
+        />
+      )}
+    </div>
+  );
+};
+
+export default App;
