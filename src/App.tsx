@@ -138,6 +138,24 @@ export const App: React.FC = () => {
     useState<DuplicateConflictState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const guardArmedRef = useRef(false);
+  const exitArmedRef = useRef(false);
+  const exitTimerRef = useRef<number | null>(null);
+
+  const navStateRef = useRef({
+    activeTab,
+    selectedLocationId,
+    hasLocationModal: locationEditorTarget !== null,
+    hasItemModal: itemModal !== null,
+    hasDuplicateModal: duplicateConflict !== null
+  });
+  navStateRef.current = {
+    activeTab,
+    selectedLocationId,
+    hasLocationModal: locationEditorTarget !== null,
+    hasItemModal: itemModal !== null,
+    hasDuplicateModal: duplicateConflict !== null
+  };
 
   const isCloudActive = Boolean(
     user && activeHousehold && !localOnlyMode && !permissionDenied
@@ -230,6 +248,84 @@ export const App: React.FC = () => {
     updateRootScale();
     window.addEventListener('resize', updateRootScale);
     return () => window.removeEventListener('resize', updateRootScale);
+  }, []);
+
+  // Intercept Android Back button / gesture to step back cleanly inside the app
+  useEffect(() => {
+    const armGuard = () => {
+      if (guardArmedRef.current) return;
+      if (!window.history.state?.casamiaGuard) {
+        window.history.pushState({ casamiaGuard: true }, '');
+      }
+      guardArmedRef.current = true;
+    };
+
+    armGuard();
+
+    const onFirstInteraction = () => {
+      if (!guardArmedRef.current && !exitArmedRef.current) {
+        armGuard();
+      }
+    };
+
+    const onPopState = () => {
+      guardArmedRef.current = false;
+      const state = navStateRef.current;
+
+      if (state.hasDuplicateModal) {
+        setDuplicateConflict(null);
+        armGuard();
+        return;
+      }
+
+      if (state.hasItemModal) {
+        setItemModal(null);
+        armGuard();
+        return;
+      }
+
+      if (state.hasLocationModal) {
+        setLocationEditorTarget(null);
+        armGuard();
+        return;
+      }
+
+      if (state.activeTab === 'home' && state.selectedLocationId !== null) {
+        setSelectedLocationId(null);
+        setFocusedCompartmentId(null);
+        armGuard();
+        return;
+      }
+
+      if (state.activeTab !== 'home') {
+        setActiveTab('home');
+        armGuard();
+        return;
+      }
+
+      // Already on Home root: require a 2nd Back press within 2.5s to exit
+      if (!exitArmedRef.current) {
+        exitArmedRef.current = true;
+        showToast('Premi ancora Indietro per uscire');
+        if (exitTimerRef.current) {
+          window.clearTimeout(exitTimerRef.current);
+        }
+        exitTimerRef.current = window.setTimeout(() => {
+          exitArmedRef.current = false;
+          armGuard();
+        }, 2500);
+      }
+    };
+
+    window.addEventListener('pointerdown', onFirstInteraction, { passive: true });
+    window.addEventListener('popstate', onPopState);
+    return () => {
+      window.removeEventListener('pointerdown', onFirstInteraction);
+      window.removeEventListener('popstate', onPopState);
+      if (exitTimerRef.current) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
   }, []);
 
   useEffect(() => {
@@ -1089,7 +1185,7 @@ export const App: React.FC = () => {
           <p>
             {resolvingHousehold
               ? 'Apertura della tua casa...'
-              : 'Caricamento Casa Mia...'}
+              : "Caricamento Cosa c'è in Casa?..."}
           </p>
         </div>
       </div>

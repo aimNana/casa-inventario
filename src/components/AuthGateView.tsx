@@ -32,7 +32,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
             <h1>Accesso non autorizzato</h1>
             <p>
               Hai effettuato l&apos;accesso con <strong>{userEmail ?? 'questo account'}</strong>,
-              che non è tra le due email autorizzate per questa casa privata.
+              che non è tra le email autorizzate per accedere all&apos;inventario.
             </p>
             <p className="auth-hint">
               Controlla di aver scelto l&apos;account Google giusto oppure verifica le regole su
@@ -49,10 +49,10 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
           </>
         ) : (
           <>
-            <h1>Casa Mia</h1>
+            <h1>Cosa c&apos;è in Casa?</h1>
             <p>
-              Accedi con il tuo account Google per sincronizzare inventario, ripiani e lista della
-              spesa tra entrambi i telefoni, anche offline.
+              Tieni d&apos;occhio frigo, dispensa e lista spesa — sempre sincronizzati tra voi,
+              anche offline.
             </p>
 
             {errorMessage && <p className="auth-error-box">{errorMessage}</p>}

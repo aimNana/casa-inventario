@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Casa Mia — Inventario',
-        short_name: 'Casa Mia',
+        name: "Cosa c'è in Casa?",
+        short_name: "Cosa c'è?",
         description: 'Inventario di casa condiviso e lista da riprendere, anche offline.',
         theme_color: '#F7F4EF',
         background_color: '#F7F4EF',
