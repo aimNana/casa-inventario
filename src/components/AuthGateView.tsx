@@ -82,7 +82,7 @@ export const AuthGateView: React.FC<AuthGateViewProps> = ({
           </>
         ) : (
           <>
-            <h1>Cosa c&apos;è in Casa?</h1>
+            <h1>Casamia</h1>
             <p>
               Tieni d&apos;occhio frigo, dispensa e lista spesa — sempre sincronizzati tra voi,
               anche offline.

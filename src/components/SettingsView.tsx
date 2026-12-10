@@ -156,7 +156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <section className="settings-card">
           <h2 className="section-heading">Installa su telefono</h2>
           <p className="settings-subtext">
-            Aggiungi Casa Mia alla schermata Home per aprirla a tutto schermo come una vera app.
+            Aggiungi Casamia alla schermata Home per aprirla a tutto schermo come una vera app.
           </p>
           <button type="button" className="btn btn--primary" onClick={onInstallPwa}>
             <Smartphone size={17} />

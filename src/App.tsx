@@ -1185,7 +1185,7 @@ export const App: React.FC = () => {
           <p>
             {resolvingHousehold
               ? 'Apertura della tua casa...'
-              : "Caricamento Cosa c'è in Casa?..."}
+              : 'Caricamento Casamia...'}
           </p>
         </div>
       </div>
