@@ -23,6 +23,8 @@ interface PendingScanForm {
   barcode: string;
   name: string;
   quantity: number;
+  unit?: string;
+  quantityHint?: string;
   sourceLabel: string;
   notFound: boolean;
 }
@@ -113,14 +115,13 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
     const { product, offlineOrNetworkError } = await lookupBarcodeOnline(code);
     setIsLookingUp(false);
 
-    if (product && product.source !== 'local-cache') {
-      onSaveCatalogEntry?.(product);
-    }
-
     if (product && burstMode && currentLoc && targetCompId) {
+      saveBarcodeToCatalog(product);
+      onSaveCatalogEntry?.(product);
       const addedDirectly = onSaveItem({
         name: product.name,
         quantity: 1,
+        unit: product.unitHint,
         locationId: currentLoc.id,
         compartmentId: targetCompId,
         barcode: code
@@ -138,7 +139,9 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
           ? 'Trovato su Open Beauty Facts'
           : product.source === 'openproductsfacts'
             ? 'Trovato su Open Products Facts'
-            : 'Trovato su Open Food Facts'
+            : product.source === 'openpetfoodfacts'
+              ? 'Trovato su Open Pet Food Facts'
+              : 'Trovato su Open Food Facts'
       : offlineOrNetworkError
         ? 'Offline: scrivi il nome a mano'
         : 'Codice non in archivio: scrivi il nome';
@@ -147,6 +150,8 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
       barcode: code,
       name: product?.name ?? '',
       quantity: 1,
+      unit: product?.unitHint,
+      quantityHint: product?.quantityHint,
       sourceLabel,
       notFound: !product
     });
@@ -169,6 +174,8 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
     const entry = {
       barcode: pendingScan.barcode,
       name: cleanedName,
+      unitHint: pendingScan.unit,
+      quantityHint: pendingScan.quantityHint,
       source: 'local-cache' as const
     };
     saveBarcodeToCatalog(entry);
@@ -177,6 +184,7 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
     onSaveItem({
       name: cleanedName,
       quantity: pendingScan.quantity,
+      unit: pendingScan.unit,
       locationId: currentLoc.id,
       compartmentId: targetCompId,
       barcode: pendingScan.barcode
@@ -410,7 +418,7 @@ export const ScanAndQuickAddView: React.FC<ScanAndQuickAddViewProps> = ({
               </div>
 
               <label className="field-label">
-                Nome prodotto
+                Nome prodotto{pendingScan.quantityHint ? ` (${pendingScan.quantityHint})` : ''}
                 <input
                   type="text"
                   className="text-input"

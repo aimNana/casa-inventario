@@ -38,7 +38,7 @@ export const BarcodeCamera: React.FC<BarcodeCameraProps> = ({ active, onDetected
 
     const emitCode = (raw: string) => {
       const code = raw.trim();
-      if (!code) return;
+      if (!code || /^https?:\/\//i.test(code)) return;
       const now = Date.now();
       if (lastScanRef.current.code === code && now - lastScanRef.current.time < 1800) {
         return;
@@ -69,7 +69,7 @@ export const BarcodeCamera: React.FC<BarcodeCameraProps> = ({ active, onDetected
       if (NativeDetector) {
         try {
           const detector = new NativeDetector({
-            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code']
+            formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128']
           });
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
@@ -95,7 +95,10 @@ export const BarcodeCamera: React.FC<BarcodeCameraProps> = ({ active, onDetected
             try {
               if (videoRef.current.readyState >= 2) {
                 const hits = await detector.detect(videoRef.current);
-                const first = hits.find((h) => Boolean(h.rawValue));
+                const numericHit = hits.find((h) =>
+                  Boolean(h.rawValue && /^\d{8,14}$/.test(h.rawValue.trim()))
+                );
+                const first = numericHit ?? hits.find((h) => Boolean(h.rawValue));
                 if (first?.rawValue) {
                   emitCode(first.rawValue);
                 }
