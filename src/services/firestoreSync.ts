@@ -4,7 +4,9 @@ import {
   doc,
   getDocsFromServer,
   increment,
+  limit,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
   writeBatch
@@ -13,7 +15,17 @@ import { InventoryItem, Location, ShoppingItem } from '../types/inventory';
 import { BarcodeProductInfo } from './barcodeLookup';
 import { db } from './firebase';
 
-const HOUSEHOLD_ID = 'casa-nostra';
+export interface HouseholdDescriptor {
+  id: 'casa-nostra' | 'bricconcella';
+  label: string;
+}
+
+export const HOUSEHOLDS: HouseholdDescriptor[] = [
+  { id: 'casa-nostra', label: 'Casa MiLo' },
+  { id: 'bricconcella', label: 'Casa Bricconcella' }
+];
+
+const HOUSEHOLD_CACHE_KEY = 'casamia_household_map_v1';
 
 export type SyncStatus = 'synced' | 'pending' | 'offline';
 
@@ -27,39 +39,117 @@ function stripUndefined<T extends object>(obj: T): Record<string, unknown> {
   return result;
 }
 
-const locationsCol = () => collection(db, 'households', HOUSEHOLD_ID, 'locations');
-const itemsCol = () => collection(db, 'households', HOUSEHOLD_ID, 'items');
-const shoppingCol = () => collection(db, 'households', HOUSEHOLD_ID, 'shopping');
-const catalogCol = () => collection(db, 'households', HOUSEHOLD_ID, 'catalog');
+const locationsCol = (householdId: string) =>
+  collection(db, 'households', householdId, 'locations');
+const itemsCol = (householdId: string) =>
+  collection(db, 'households', householdId, 'items');
+const shoppingCol = (householdId: string) =>
+  collection(db, 'households', householdId, 'shopping');
+const catalogCol = (householdId: string) =>
+  collection(db, 'households', householdId, 'catalog');
 
-export async function seedCloudIfEmpty(data: {
-  locations: Location[];
-  items: InventoryItem[];
-  shoppingList: ShoppingItem[];
-  catalog: Record<string, BarcodeProductInfo>;
-}): Promise<boolean> {
+function getCachedHousehold(email: string): HouseholdDescriptor | null {
   try {
-    const serverLocations = await getDocsFromServer(locationsCol());
+    const raw = localStorage.getItem(HOUSEHOLD_CACHE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, HouseholdDescriptor['id']>;
+    const cachedId = map[email.toLowerCase()];
+    return HOUSEHOLDS.find((h) => h.id === cachedId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function setCachedHousehold(email: string, id: HouseholdDescriptor['id']): void {
+  try {
+    const raw = localStorage.getItem(HOUSEHOLD_CACHE_KEY);
+    const map = raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    map[email.toLowerCase()] = id;
+    localStorage.setItem(HOUSEHOLD_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearCachedHousehold(email?: string | null): void {
+  if (!email) return;
+  try {
+    const raw = localStorage.getItem(HOUSEHOLD_CACHE_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, string>;
+    delete map[email.toLowerCase()];
+    localStorage.setItem(HOUSEHOLD_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Resolves which isolated household the signed-in user belongs to
+ * by probing Firestore security rules (no emails hardcoded in client code).
+ */
+export async function resolveUserHousehold(
+  email: string | null | undefined
+): Promise<HouseholdDescriptor | null> {
+  if (!email) return null;
+  const cached = getCachedHousehold(email);
+
+  // If offline and cached, return cached household immediately
+  if (cached && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return cached;
+  }
+
+  for (const household of HOUSEHOLDS) {
+    try {
+      await getDocsFromServer(query(locationsCol(household.id), limit(1)));
+      setCachedHousehold(email, household.id);
+      return household;
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'permission-denied') {
+        continue;
+      }
+      // Network error while offline/flaky: fall back to cached household if present
+      if (cached) {
+        return cached;
+      }
+    }
+  }
+
+  return null;
+}
+
+export async function seedCloudIfEmpty(
+  householdId: string,
+  data: {
+    locations: Location[];
+    items: InventoryItem[];
+    shoppingList: ShoppingItem[];
+    catalog: Record<string, BarcodeProductInfo>;
+  }
+): Promise<boolean> {
+  try {
+    const serverLocations = await getDocsFromServer(locationsCol(householdId));
     if (!serverLocations.empty) {
       return false;
     }
-    const serverItems = await getDocsFromServer(itemsCol());
+    const serverItems = await getDocsFromServer(itemsCol(householdId));
     if (!serverItems.empty) {
       return false;
     }
 
     const batch = writeBatch(db);
     data.locations.forEach((loc) => {
-      batch.set(doc(locationsCol(), loc.id), stripUndefined(loc));
+      batch.set(doc(locationsCol(householdId), loc.id), stripUndefined(loc));
     });
     data.items.forEach((item) => {
-      batch.set(doc(itemsCol(), item.id), stripUndefined(item));
+      batch.set(doc(itemsCol(householdId), item.id), stripUndefined(item));
     });
     data.shoppingList.forEach((entry) => {
-      batch.set(doc(shoppingCol(), entry.id), stripUndefined(entry));
+      batch.set(doc(shoppingCol(householdId), entry.id), stripUndefined(entry));
     });
     Object.values(data.catalog).forEach((info) => {
-      batch.set(doc(catalogCol(), info.barcode), stripUndefined(info));
+      batch.set(doc(catalogCol(householdId), info.barcode), stripUndefined(info));
     });
 
     await batch.commit();
@@ -69,14 +159,17 @@ export async function seedCloudIfEmpty(data: {
   }
 }
 
-export function subscribeHousehold(handlers: {
-  onLocations: (locations: Location[]) => void;
-  onItems: (items: InventoryItem[]) => void;
-  onShopping: (shopping: ShoppingItem[]) => void;
-  onCatalog: (catalog: Record<string, BarcodeProductInfo>) => void;
-  onSyncStatus: (status: SyncStatus) => void;
-  onPermissionDenied: () => void;
-}): () => void {
+export function subscribeHousehold(
+  householdId: string,
+  handlers: {
+    onLocations: (locations: Location[]) => void;
+    onItems: (items: InventoryItem[]) => void;
+    onShopping: (shopping: ShoppingItem[]) => void;
+    onCatalog: (catalog: Record<string, BarcodeProductInfo>) => void;
+    onSyncStatus: (status: SyncStatus) => void;
+    onPermissionDenied: () => void;
+  }
+): () => void {
   const metaState = {
     locationsPending: false,
     itemsPending: false,
@@ -105,7 +198,7 @@ export function subscribeHousehold(handlers: {
   };
 
   const unsubLoc = onSnapshot(
-    locationsCol(),
+    locationsCol(householdId),
     { includeMetadataChanges: true },
     (snap) => {
       const list = snap.docs
@@ -120,7 +213,7 @@ export function subscribeHousehold(handlers: {
   );
 
   const unsubItems = onSnapshot(
-    itemsCol(),
+    itemsCol(householdId),
     { includeMetadataChanges: true },
     (snap) => {
       const list = snap.docs
@@ -135,7 +228,7 @@ export function subscribeHousehold(handlers: {
   );
 
   const unsubShop = onSnapshot(
-    shoppingCol(),
+    shoppingCol(householdId),
     { includeMetadataChanges: true },
     (snap) => {
       const list = snap.docs
@@ -150,7 +243,7 @@ export function subscribeHousehold(handlers: {
   );
 
   const unsubCat = onSnapshot(
-    catalogCol(),
+    catalogCol(householdId),
     (snap) => {
       const map: Record<string, BarcodeProductInfo> = {};
       snap.docs.forEach((d) => {
@@ -172,71 +265,93 @@ export function subscribeHousehold(handlers: {
   };
 }
 
-export async function cloudSaveLocation(location: Location): Promise<void> {
-  await setDoc(doc(locationsCol(), location.id), stripUndefined(location));
+export async function cloudSaveLocation(
+  householdId: string,
+  location: Location
+): Promise<void> {
+  await setDoc(doc(locationsCol(householdId), location.id), stripUndefined(location));
 }
 
 export async function cloudDeleteLocation(
+  householdId: string,
   locationId: string,
   itemIdsToDelete: string[]
 ): Promise<void> {
   const batch = writeBatch(db);
-  batch.delete(doc(locationsCol(), locationId));
-  itemIdsToDelete.forEach((id) => batch.delete(doc(itemsCol(), id)));
+  batch.delete(doc(locationsCol(householdId), locationId));
+  itemIdsToDelete.forEach((id) => batch.delete(doc(itemsCol(householdId), id)));
   await batch.commit();
 }
 
-export async function cloudSaveItem(item: InventoryItem): Promise<void> {
-  await setDoc(doc(itemsCol(), item.id), stripUndefined(item));
+export async function cloudSaveItem(
+  householdId: string,
+  item: InventoryItem
+): Promise<void> {
+  await setDoc(doc(itemsCol(householdId), item.id), stripUndefined(item));
 }
 
 export async function cloudAdjustItemDelta(
+  householdId: string,
   itemId: string,
   delta: number
 ): Promise<void> {
-  await updateDoc(doc(itemsCol(), itemId), {
+  await updateDoc(doc(itemsCol(householdId), itemId), {
     quantity: increment(delta),
     updatedAt: Date.now()
   });
 }
 
-export async function cloudDeleteItem(itemId: string): Promise<void> {
-  await deleteDoc(doc(itemsCol(), itemId));
+export async function cloudDeleteItem(
+  householdId: string,
+  itemId: string
+): Promise<void> {
+  await deleteDoc(doc(itemsCol(householdId), itemId));
 }
 
-export async function cloudSaveShopping(entry: ShoppingItem): Promise<void> {
-  await setDoc(doc(shoppingCol(), entry.id), stripUndefined(entry));
+export async function cloudSaveShopping(
+  householdId: string,
+  entry: ShoppingItem
+): Promise<void> {
+  await setDoc(doc(shoppingCol(householdId), entry.id), stripUndefined(entry));
 }
 
 export async function cloudAdjustShoppingDelta(
+  householdId: string,
   shoppingId: string,
   delta: number
 ): Promise<void> {
-  await updateDoc(doc(shoppingCol(), shoppingId), {
+  await updateDoc(doc(shoppingCol(householdId), shoppingId), {
     quantityToBuy: increment(delta)
   });
 }
 
-export async function cloudDeleteShopping(shoppingId: string): Promise<void> {
-  await deleteDoc(doc(shoppingCol(), shoppingId));
+export async function cloudDeleteShopping(
+  householdId: string,
+  shoppingId: string
+): Promise<void> {
+  await deleteDoc(doc(shoppingCol(householdId), shoppingId));
 }
 
 export async function cloudSaveCatalogEntry(
+  householdId: string,
   entry: BarcodeProductInfo
 ): Promise<void> {
-  await setDoc(doc(catalogCol(), entry.barcode), stripUndefined(entry));
+  await setDoc(doc(catalogCol(householdId), entry.barcode), stripUndefined(entry));
 }
 
-export async function cloudReplaceAllData(data: {
-  locations: Location[];
-  items: InventoryItem[];
-  shoppingList: ShoppingItem[];
-  catalog?: Record<string, BarcodeProductInfo>;
-}): Promise<void> {
+export async function cloudReplaceAllData(
+  householdId: string,
+  data: {
+    locations: Location[];
+    items: InventoryItem[];
+    shoppingList: ShoppingItem[];
+    catalog?: Record<string, BarcodeProductInfo>;
+  }
+): Promise<void> {
   const [oldLocs, oldItems, oldShop] = await Promise.all([
-    getDocsFromServer(locationsCol()),
-    getDocsFromServer(itemsCol()),
-    getDocsFromServer(shoppingCol())
+    getDocsFromServer(locationsCol(householdId)),
+    getDocsFromServer(itemsCol(householdId)),
+    getDocsFromServer(shoppingCol(householdId))
   ]);
 
   const batch = writeBatch(db);
@@ -245,17 +360,17 @@ export async function cloudReplaceAllData(data: {
   oldShop.docs.forEach((d) => batch.delete(d.ref));
 
   data.locations.forEach((loc) =>
-    batch.set(doc(locationsCol(), loc.id), stripUndefined(loc))
+    batch.set(doc(locationsCol(householdId), loc.id), stripUndefined(loc))
   );
   data.items.forEach((item) =>
-    batch.set(doc(itemsCol(), item.id), stripUndefined(item))
+    batch.set(doc(itemsCol(householdId), item.id), stripUndefined(item))
   );
   data.shoppingList.forEach((s) =>
-    batch.set(doc(shoppingCol(), s.id), stripUndefined(s))
+    batch.set(doc(shoppingCol(householdId), s.id), stripUndefined(s))
   );
   if (data.catalog) {
     Object.values(data.catalog).forEach((entry) =>
-      batch.set(doc(catalogCol(), entry.barcode), stripUndefined(entry))
+      batch.set(doc(catalogCol(householdId), entry.barcode), stripUndefined(entry))
     );
   }
 

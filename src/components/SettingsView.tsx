@@ -19,6 +19,7 @@ import { ThemePreference } from '../storage/localStore';
 import { CasaMiaBackup, parseBackupFileText } from '../utils/backup';
 
 interface SettingsViewProps {
+  householdLabel: string;
   user: {
     displayName: string | null;
     email: string | null;
@@ -44,6 +45,7 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
+  householdLabel,
   user,
   localOnlyMode,
   syncStatus,
@@ -92,7 +94,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="settings-view">
       <header className="top-header">
         <div>
-          <span className="eyebrow">Casa condivisa</span>
+          <span className="eyebrow">{householdLabel}</span>
           <h1 className="page-title">Impostazioni</h1>
         </div>
       </header>

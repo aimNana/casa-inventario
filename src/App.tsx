@@ -32,6 +32,7 @@ import {
 } from './services/barcodeLookup';
 import { auth, googleProvider } from './services/firebase';
 import {
+  clearCachedHousehold,
   cloudAdjustItemDelta,
   cloudAdjustShoppingDelta,
   cloudDeleteItem,
@@ -42,6 +43,8 @@ import {
   cloudSaveItem,
   cloudSaveLocation,
   cloudSaveShopping,
+  HouseholdDescriptor,
+  resolveUserHousehold,
   seedCloudIfEmpty,
   subscribeHousehold,
   SyncStatus
@@ -104,6 +107,10 @@ export const App: React.FC = () => {
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [localOnlyMode, setLocalOnlyMode] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+  const [activeHousehold, setActiveHousehold] = useState<HouseholdDescriptor | null>(
+    null
+  );
+  const [resolvingHousehold, setResolvingHousehold] = useState(false);
 
   // Household data state
   const [locations, setLocations] = useState<Location[]>(() => loadLocations());
@@ -132,7 +139,10 @@ export const App: React.FC = () => {
   const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const isCloudActive = Boolean(user && !localOnlyMode && !permissionDenied);
+  const isCloudActive = Boolean(
+    user && activeHousehold && !localOnlyMode && !permissionDenied
+  );
+  const cloudId = activeHousehold?.id ?? null;
 
   useEffect(() => {
     saveThemePreference(themePreference);
@@ -187,6 +197,8 @@ export const App: React.FC = () => {
       if (nextUser) {
         setLocalOnlyMode(false);
         setAuthError(null);
+      } else {
+        setActiveHousehold(null);
       }
       setAuthReady(true);
     });
@@ -221,18 +233,35 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!user || localOnlyMode) return;
+    if (!user || localOnlyMode) {
+      setResolvingHousehold(false);
+      return;
+    }
 
     let cancelled = false;
     let unsubscribe = () => {};
 
     const startSync = async () => {
+      setResolvingHousehold(true);
+      const resolved = await resolveUserHousehold(user.email);
+      if (cancelled) return;
+
+      if (!resolved) {
+        setActiveHousehold(null);
+        setResolvingHousehold(false);
+        setPermissionDenied(true);
+        return;
+      }
+
+      setActiveHousehold(resolved);
+      setResolvingHousehold(false);
+
       const localLocs = loadLocations();
       const localIts = loadItems(localLocs);
       const localShop = loadShoppingList(localLocs);
       const localCat = loadBarcodeCatalog();
 
-      await seedCloudIfEmpty({
+      await seedCloudIfEmpty(resolved.id, {
         locations: localLocs,
         items: localIts,
         shoppingList: localShop,
@@ -241,7 +270,7 @@ export const App: React.FC = () => {
 
       if (cancelled) return;
 
-      unsubscribe = subscribeHousehold({
+      unsubscribe = subscribeHousehold(resolved.id, {
         onLocations: (nextLocs) => {
           setLocations(nextLocs);
           saveLocations(nextLocs);
@@ -319,7 +348,9 @@ export const App: React.FC = () => {
   const handleSignOut = async () => {
     setAuthBusy(true);
     try {
+      clearCachedHousehold(user?.email);
       await signOut(auth);
+      setActiveHousehold(null);
       setPermissionDenied(false);
       setLocalOnlyMode(false);
     } finally {
@@ -348,8 +379,8 @@ export const App: React.FC = () => {
       }
       return [...prev, saved];
     });
-    if (isCloudActive) {
-      void cloudSaveLocation(saved);
+    if (isCloudActive && cloudId) {
+      void cloudSaveLocation(cloudId, saved);
     }
     setLocationEditorTarget(null);
     setSelectedLocationId(saved.id);
@@ -365,8 +396,8 @@ export const App: React.FC = () => {
     setLocations((prev) => prev.filter((loc) => loc.id !== locationId));
     setItems((prev) => prev.filter((item) => item.locationId !== locationId));
 
-    if (isCloudActive) {
-      void cloudDeleteLocation(locationId, itemIdsToDelete);
+    if (isCloudActive && cloudId) {
+      void cloudDeleteLocation(cloudId, locationId, itemIdsToDelete);
     }
 
     if (selectedLocationId === locationId) {
@@ -396,8 +427,8 @@ export const App: React.FC = () => {
     setLocations((prev) =>
       prev.map((loc) => (loc.id === locationId ? updatedLoc : loc))
     );
-    if (isCloudActive) {
-      void cloudSaveLocation(updatedLoc);
+    if (isCloudActive && cloudId) {
+      void cloudSaveLocation(cloudId, updatedLoc);
     }
   };
 
@@ -440,12 +471,12 @@ export const App: React.FC = () => {
       return newEntry ? [newEntry, ...prev] : prev;
     });
 
-    if (isCloudActive) {
-      void cloudDeleteItem(targetItem.id);
+    if (isCloudActive && cloudId) {
+      void cloudDeleteItem(cloudId, targetItem.id);
       if (existingShop) {
-        void cloudAdjustShoppingDelta(existingShop.id, 1);
+        void cloudAdjustShoppingDelta(cloudId, existingShop.id, 1);
       } else if (newEntry) {
-        void cloudSaveShopping(newEntry);
+        void cloudSaveShopping(cloudId, newEntry);
       }
     }
 
@@ -468,12 +499,12 @@ export const App: React.FC = () => {
         setShoppingList((prev) => prev.filter((s) => s.id !== newEntry.id));
       }
 
-      if (isCloudActive) {
-        void cloudSaveItem(restoredItem);
+      if (isCloudActive && cloudId) {
+        void cloudSaveItem(cloudId, restoredItem);
         if (existingShop) {
-          void cloudAdjustShoppingDelta(existingShop.id, -1);
+          void cloudAdjustShoppingDelta(cloudId, existingShop.id, -1);
         } else if (newEntry) {
-          void cloudDeleteShopping(newEntry.id);
+          void cloudDeleteShopping(cloudId, newEntry.id);
         }
       }
       setToast(null);
@@ -496,8 +527,8 @@ export const App: React.FC = () => {
         item.id === itemId ? { ...item, quantity: nextQty, updatedAt: now } : item
       )
     );
-    if (isCloudActive) {
-      void cloudAdjustItemDelta(itemId, delta);
+    if (isCloudActive && cloudId) {
+      void cloudAdjustItemDelta(cloudId, itemId, delta);
     }
   };
 
@@ -519,8 +550,8 @@ export const App: React.FC = () => {
         updatedAt: now
       };
       setItems((prev) => prev.map((item) => (item.id === draft.id ? updated : item)));
-      if (isCloudActive) {
-        void cloudSaveItem(updated);
+      if (isCloudActive && cloudId) {
+        void cloudSaveItem(cloudId, updated);
       }
       return;
     }
@@ -546,11 +577,11 @@ export const App: React.FC = () => {
       setItems((prev) =>
         prev.map((item) => (item.id === existingSameShelf.id ? updated : item))
       );
-      if (isCloudActive) {
+      if (isCloudActive && cloudId) {
         if (draft.unit || draft.barcode || draft.expiryDate || draft.photoDataUrl) {
-          void cloudSaveItem(updated);
+          void cloudSaveItem(cloudId, updated);
         } else {
-          void cloudAdjustItemDelta(existingSameShelf.id, draft.quantity);
+          void cloudAdjustItemDelta(cloudId, existingSameShelf.id, draft.quantity);
         }
       }
       return;
@@ -569,8 +600,8 @@ export const App: React.FC = () => {
       updatedAt: now
     };
     setItems((prev) => [created, ...prev]);
-    if (isCloudActive) {
-      void cloudSaveItem(created);
+    if (isCloudActive && cloudId) {
+      void cloudSaveItem(cloudId, created);
     }
   };
 
@@ -598,8 +629,8 @@ export const App: React.FC = () => {
     upsertInventoryItem(draft);
     if (shoppingIdToRemove) {
       setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
-      if (isCloudActive) {
-        void cloudDeleteShopping(shoppingIdToRemove);
+      if (isCloudActive && cloudId) {
+        void cloudDeleteShopping(cloudId, shoppingIdToRemove);
       }
     }
     return true;
@@ -615,8 +646,8 @@ export const App: React.FC = () => {
 
   const handleSaveCatalogEntry = (entry: BarcodeProductInfo) => {
     setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
-    if (isCloudActive) {
-      void cloudSaveCatalogEntry(entry);
+    if (isCloudActive && cloudId) {
+      void cloudSaveCatalogEntry(cloudId, entry);
     }
   };
 
@@ -678,9 +709,11 @@ export const App: React.FC = () => {
 
     setItems(working);
 
-    if (isCloudActive) {
-      itemsToCreate.forEach((item) => void cloudSaveItem(item));
-      deltaAdjustments.forEach(({ id, delta }) => void cloudAdjustItemDelta(id, delta));
+    if (isCloudActive && cloudId) {
+      itemsToCreate.forEach((item) => void cloudSaveItem(cloudId, item));
+      deltaAdjustments.forEach(({ id, delta }) =>
+        void cloudAdjustItemDelta(cloudId, id, delta)
+      );
     }
 
     if (mergedElsewhereCount > 0) {
@@ -746,10 +779,10 @@ export const App: React.FC = () => {
       setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
     }
 
-    if (isCloudActive) {
-      if (draft.id) void cloudDeleteItem(draft.id);
-      void cloudSaveItem(updatedExisting);
-      if (shoppingIdToRemove) void cloudDeleteShopping(shoppingIdToRemove);
+    if (isCloudActive && cloudId) {
+      if (draft.id) void cloudDeleteItem(cloudId, draft.id);
+      void cloudSaveItem(cloudId, updatedExisting);
+      if (shoppingIdToRemove) void cloudDeleteShopping(cloudId, shoppingIdToRemove);
     }
 
     const { locationName, compartmentName } = findCompartmentNames(
@@ -786,10 +819,10 @@ export const App: React.FC = () => {
       setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
     }
 
-    if (isCloudActive) {
-      if (draft.id) void cloudDeleteItem(draft.id);
-      void cloudSaveItem(movedExisting);
-      if (shoppingIdToRemove) void cloudDeleteShopping(shoppingIdToRemove);
+    if (isCloudActive && cloudId) {
+      if (draft.id) void cloudDeleteItem(cloudId, draft.id);
+      void cloudSaveItem(cloudId, movedExisting);
+      if (shoppingIdToRemove) void cloudDeleteShopping(cloudId, shoppingIdToRemove);
     }
 
     const { locationName, compartmentName } = findCompartmentNames(
@@ -809,7 +842,7 @@ export const App: React.FC = () => {
     upsertInventoryItem(draft);
     if (shoppingIdToRemove) {
       setShoppingList((prev) => prev.filter((s) => s.id !== shoppingIdToRemove));
-      if (isCloudActive) void cloudDeleteShopping(shoppingIdToRemove);
+      if (isCloudActive && cloudId) void cloudDeleteShopping(cloudId, shoppingIdToRemove);
     }
     showToast(`Aggiunto "${draft.name}" anche qui`);
     setDuplicateConflict(null);
@@ -818,8 +851,8 @@ export const App: React.FC = () => {
   const handleDeleteItem = (itemId: string) => {
     const target = items.find((item) => item.id === itemId);
     setItems((prev) => prev.filter((item) => item.id !== itemId));
-    if (isCloudActive) {
-      void cloudDeleteItem(itemId);
+    if (isCloudActive && cloudId) {
+      void cloudDeleteItem(cloudId, itemId);
     }
     setItemModal(null);
 
@@ -827,8 +860,8 @@ export const App: React.FC = () => {
       showToast(`Eliminato "${target.name}"`, () => {
         const restored = { ...target, updatedAt: Date.now() };
         setItems((prev) => [restored, ...prev.filter((i) => i.id !== restored.id)]);
-        if (isCloudActive) {
-          void cloudSaveItem(restored);
+        if (isCloudActive && cloudId) {
+          void cloudSaveItem(cloudId, restored);
         }
         setToast(null);
       });
@@ -845,8 +878,8 @@ export const App: React.FC = () => {
           s.id === existing.id ? { ...s, quantityToBuy: s.quantityToBuy + 1 } : s
         )
       );
-      if (isCloudActive) {
-        void cloudAdjustShoppingDelta(existing.id, 1);
+      if (isCloudActive && cloudId) {
+        void cloudAdjustShoppingDelta(cloudId, existing.id, 1);
       }
       return;
     }
@@ -859,8 +892,8 @@ export const App: React.FC = () => {
       addedAt: Date.now()
     };
     setShoppingList((prev) => [created, ...prev]);
-    if (isCloudActive) {
-      void cloudSaveShopping(created);
+    if (isCloudActive && cloudId) {
+      void cloudSaveShopping(cloudId, created);
     }
   };
 
@@ -873,8 +906,8 @@ export const App: React.FC = () => {
     setShoppingList((prev) =>
       prev.map((s) => (s.id === shoppingId ? { ...s, quantityToBuy: nextQty } : s))
     );
-    if (isCloudActive) {
-      void cloudAdjustShoppingDelta(shoppingId, delta);
+    if (isCloudActive && cloudId) {
+      void cloudAdjustShoppingDelta(cloudId, shoppingId, delta);
     }
   };
 
@@ -900,8 +933,8 @@ export const App: React.FC = () => {
         barcode: shoppingItem.barcode
       });
       setShoppingList((prev) => prev.filter((s) => s.id !== shoppingItem.id));
-      if (isCloudActive) {
-        void cloudDeleteShopping(shoppingItem.id);
+      if (isCloudActive && cloudId) {
+        void cloudDeleteShopping(cloudId, shoppingItem.id);
       }
       showToast(
         `"${shoppingItem.name}" rimesso in ${locationName} → ${compartmentName}`
@@ -914,8 +947,8 @@ export const App: React.FC = () => {
 
   const handleRemoveShoppingItem = (shoppingId: string) => {
     setShoppingList((prev) => prev.filter((s) => s.id !== shoppingId));
-    if (isCloudActive) {
-      void cloudDeleteShopping(shoppingId);
+    if (isCloudActive && cloudId) {
+      void cloudDeleteShopping(cloudId, shoppingId);
     }
   };
 
@@ -974,8 +1007,8 @@ export const App: React.FC = () => {
       saveShoppingList(backup.shoppingList);
       mergeCatalogIntoLocal(backup.catalog);
       setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
-      if (isCloudActive) {
-        void cloudReplaceAllData({
+      if (isCloudActive && cloudId) {
+        void cloudReplaceAllData(cloudId, {
           locations: backup.locations,
           items: backup.items,
           shoppingList: backup.shoppingList,
@@ -1015,11 +1048,13 @@ export const App: React.FC = () => {
     mergeCatalogIntoLocal(backup.catalog);
     setBarcodeCount(Object.keys(loadBarcodeCatalog()).length);
 
-    if (isCloudActive) {
-      mergedLocs.forEach((loc) => void cloudSaveLocation(loc));
-      mergedItems.forEach((item) => void cloudSaveItem(item));
-      mergedShop.forEach((entry) => void cloudSaveShopping(entry));
-      Object.values(backup.catalog).forEach((cat) => void cloudSaveCatalogEntry(cat));
+    if (isCloudActive && cloudId) {
+      mergedLocs.forEach((loc) => void cloudSaveLocation(cloudId, loc));
+      mergedItems.forEach((item) => void cloudSaveItem(cloudId, item));
+      mergedShop.forEach((entry) => void cloudSaveShopping(cloudId, entry));
+      Object.values(backup.catalog).forEach(
+        (cat) => void cloudSaveCatalogEntry(cloudId, cat)
+      );
     }
 
     showToast('Dati del backup uniti a quelli attuali');
@@ -1030,8 +1065,8 @@ export const App: React.FC = () => {
     setLocations(fresh.locations);
     setItems(fresh.items);
     setShoppingList(fresh.shoppingList);
-    if (isCloudActive) {
-      void cloudReplaceAllData(fresh);
+    if (isCloudActive && cloudId) {
+      void cloudReplaceAllData(cloudId, fresh);
     }
     setSelectedLocationId(null);
     setFocusedCompartmentId(null);
@@ -1047,11 +1082,15 @@ export const App: React.FC = () => {
     }
   };
 
-  if (!authReady) {
+  if (!authReady || (user && resolvingHousehold && !localOnlyMode)) {
     return (
       <div className="auth-gate-shell">
         <div className="auth-gate-card">
-          <p>Caricamento Casa Mia...</p>
+          <p>
+            {resolvingHousehold
+              ? 'Apertura della tua casa...'
+              : 'Caricamento Casa Mia...'}
+          </p>
         </div>
       </div>
     );
@@ -1088,6 +1127,7 @@ export const App: React.FC = () => {
       <main className="app-content">
         {activeTab === 'home' && !selectedLocation && (
           <HomeView
+            householdLabel={activeHousehold?.label ?? 'Casa MiLo (Locale)'}
             locations={locations}
             items={items}
             shoppingList={shoppingList}
@@ -1172,6 +1212,7 @@ export const App: React.FC = () => {
 
         {activeTab === 'settings' && (
           <SettingsView
+            householdLabel={activeHousehold?.label ?? 'Casa MiLo (Locale)'}
             user={
               user
                 ? {

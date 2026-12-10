@@ -22,6 +22,7 @@ import {
 import { FurnitureCardIllustration } from './FurnitureIllustration';
 
 interface HomeViewProps {
+  householdLabel: string;
   locations: Location[];
   items: InventoryItem[];
   shoppingList: ShoppingItem[];
@@ -38,6 +39,7 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
+  householdLabel,
   locations,
   items,
   shoppingList,
@@ -105,7 +107,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </span>
               )}
             </div>
-            <h1 className="page-title">Casa Mia</h1>
+            <h1 className="page-title">{householdLabel}</h1>
           </div>
 
           <button type="button" className="pill-action" onClick={onAddLocation}>
