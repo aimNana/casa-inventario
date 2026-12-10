@@ -69,6 +69,18 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
       <article
         key={item.id}
         className={`shopping-card ${checked ? 'shopping-card--checked' : ''}`}
+        style={
+          originMeta
+            ? ({
+                '--origin-bg-light': originMeta.slotBgLight,
+                '--origin-color-light': originMeta.defaultColor,
+                '--origin-border-light': originMeta.borderLight,
+                '--origin-bg-dark': originMeta.slotBgDark,
+                '--origin-color-dark': originMeta.borderDark,
+                '--origin-border-dark': originMeta.borderDark
+              } as React.CSSProperties)
+            : undefined
+        }
       >
         <div className="shopping-card-top">
           <button
@@ -92,17 +104,7 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
 
             {item.source === 'inventory' ? (
               locName && compName ? (
-                <span
-                  className="shopping-origin-pill"
-                  style={
-                    originMeta
-                      ? ({
-                          '--origin-bg': originMeta.slotBgLight,
-                          '--origin-color': originLoc?.color ?? originMeta.defaultColor
-                        } as React.CSSProperties)
-                      : undefined
-                  }
-                >
+                <span className="shopping-origin-pill">
                   <MapPin size={12} />
                   {originMissing ? 'Ex posto: ' : ''}
                   {locName} · {compName}

@@ -1028,7 +1028,7 @@ textarea {
 
 .shopping-card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--origin-border-light, var(--border));
   border-radius: var(--radius-lg);
   padding: 0.85rem 0.9rem;
   box-shadow: var(--shadow);
@@ -2433,8 +2433,8 @@ textarea {
 }
 
 .shopping-origin-pill {
-  background: var(--origin-bg, var(--primary-soft));
-  color: var(--origin-color, var(--primary));
+  background: var(--origin-bg-light, var(--primary-soft));
+  color: var(--origin-color-light, var(--primary));
 }
 
 .shopping-cart-section {
@@ -2459,9 +2459,18 @@ textarea {
   width: 100%;
 }
 
+[data-theme='dark'] .shopping-card {
+  border-color: var(--origin-border-dark, var(--border));
+}
+
 [data-theme='dark'] .shopping-origin-pill {
+  background: var(--origin-bg-dark, var(--surface-muted));
+  color: var(--origin-color-dark, var(--text));
+}
+
+[data-theme='dark'] .shopping-origin-pill--muted {
   background: var(--surface-muted);
-  color: var(--text);
+  color: var(--text-muted);
 }
 
 [data-theme='dark'] .cart-check-btn--checked {
