@@ -2394,3 +2394,76 @@ textarea {
 [data-theme='dark'] .nav-scan-btn {
   color: #ffffff;
 }
+
+
+/* Stile migliorato schermata Da riprendere / Spesa */
+.shopping-card--checked {
+  opacity: 0.78;
+  background: var(--surface-muted);
+}
+
+.cart-check-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  border: 2px solid var(--primary);
+  background: var(--surface);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.cart-check-btn:active {
+  transform: scale(0.9);
+}
+
+.cart-check-btn--checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.shopping-card-name--done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.shopping-origin-pill {
+  background: var(--origin-bg, var(--primary-soft));
+  color: var(--origin-color, var(--primary));
+}
+
+.shopping-cart-section {
+  background: var(--primary-soft);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.shopping-cart-header .section-heading {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--primary);
+}
+
+.shopping-checkout-btn {
+  width: 100%;
+}
+
+[data-theme='dark'] .shopping-origin-pill {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+[data-theme='dark'] .cart-check-btn--checked {
+  color: #16131e;
+}

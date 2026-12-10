@@ -1,13 +1,25 @@
 import React, { useState } from 'react';
-import { Check, Copy, Home, MapPin, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Home,
+  MapPin,
+  Minus,
+  Plus,
+  RotateCcw,
+  ShoppingCart,
+  Trash2
+} from 'lucide-react';
 import { findCompartmentNames } from '../state/inventoryHelpers';
-import { Location, ShoppingItem } from '../types/inventory';
+import { getFurnitureMeta, Location, ShoppingItem } from '../types/inventory';
 
 interface ShoppingViewProps {
   shoppingList: ShoppingItem[];
   locations: Location[];
   onAddManual: (name: string) => void;
   onAdjustShoppingQty: (shoppingId: string, delta: number) => void;
+  onToggleInCart: (shoppingId: string) => void;
+  onFinishCartCheckout: () => void;
   onRestockItem: (item: ShoppingItem) => void;
   onPlaceManualItem: (item: ShoppingItem) => void;
   onRemoveShoppingItem: (shoppingId: string) => void;
@@ -19,6 +31,8 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
   locations,
   onAddManual,
   onAdjustShoppingQty,
+  onToggleInCart,
+  onFinishCartCheckout,
   onRestockItem,
   onPlaceManualItem,
   onRemoveShoppingItem,
@@ -26,8 +40,10 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
 }) => {
   const [manualName, setManualName] = useState('');
 
-  const inventoryOriginItems = shoppingList.filter((item) => item.source === 'inventory');
-  const manualItems = shoppingList.filter((item) => item.source === 'manual');
+  const toBuyItems = shoppingList.filter((item) => !item.inCart);
+  const inCartItems = shoppingList.filter((item) => Boolean(item.inCart));
+  const toBuyInventory = toBuyItems.filter((item) => item.source === 'inventory');
+  const toBuyManual = toBuyItems.filter((item) => item.source === 'manual');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,12 +53,134 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
     setManualName('');
   };
 
+  const renderShoppingCard = (item: ShoppingItem, checked: boolean) => {
+    const liveNames = findCompartmentNames(
+      locations,
+      item.originLocationId,
+      item.originCompartmentId
+    );
+    const originLoc = locations.find((l) => l.id === item.originLocationId);
+    const originMeta = originLoc ? getFurnitureMeta(originLoc.kind) : null;
+    const locName = liveNames.locationName ?? item.originLocationName;
+    const compName = liveNames.compartmentName ?? item.originCompartmentName;
+    const originMissing = !liveNames.locationName || !liveNames.compartmentName;
+
+    return (
+      <article
+        key={item.id}
+        className={`shopping-card ${checked ? 'shopping-card--checked' : ''}`}
+      >
+        <div className="shopping-card-top">
+          <button
+            type="button"
+            className={`cart-check-btn ${checked ? 'cart-check-btn--checked' : ''}`}
+            onClick={() => onToggleInCart(item.id)}
+            aria-label={
+              checked
+                ? `Togli ${item.name} dal carrello`
+                : `Segna ${item.name} nel carrello`
+            }
+          >
+            {checked && <Check size={15} strokeWidth={3} />}
+          </button>
+
+          <div className="shopping-card-info">
+            <h3 className={`shopping-card-name ${checked ? 'shopping-card-name--done' : ''}`}>
+              {item.name}
+              {item.unit ? ` (${item.unit})` : ''}
+            </h3>
+
+            {item.source === 'inventory' ? (
+              locName && compName ? (
+                <span
+                  className="shopping-origin-pill"
+                  style={
+                    originMeta
+                      ? ({
+                          '--origin-bg': originMeta.slotBgLight,
+                          '--origin-color': originLoc?.color ?? originMeta.defaultColor
+                        } as React.CSSProperties)
+                      : undefined
+                  }
+                >
+                  <MapPin size={12} />
+                  {originMissing ? 'Ex posto: ' : ''}
+                  {locName} · {compName}
+                </span>
+              ) : (
+                <span className="shopping-origin-pill">Posizione da scegliere</span>
+              )
+            ) : (
+              <span className="shopping-origin-pill shopping-origin-pill--muted">
+                Aggiunto a mano
+              </span>
+            )}
+          </div>
+
+          <div className="stepper stepper--compact">
+            <button
+              type="button"
+              className="stepper-btn"
+              onClick={() => onAdjustShoppingQty(item.id, -1)}
+              disabled={item.quantityToBuy <= 1}
+              aria-label={`Riduci quantità da comprare per ${item.name}`}
+            >
+              <Minus size={16} />
+            </button>
+            <span className="stepper-qty">{item.quantityToBuy}</span>
+            <button
+              type="button"
+              className="stepper-btn stepper-btn--plus"
+              onClick={() => onAdjustShoppingQty(item.id, 1)}
+              aria-label={`Aumenta quantità da comprare per ${item.name}`}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="shopping-card-actions">
+          {item.source === 'inventory' ? (
+            <button
+              type="button"
+              className="btn btn--primary btn--sm btn--grow"
+              onClick={() => onRestockItem(item)}
+            >
+              <RotateCcw size={15} />
+              {locName && !originMissing ? `Rimetti in ${locName}` : 'Rimetti a posto'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn--secondary btn--sm btn--grow"
+              onClick={() => onPlaceManualItem(item)}
+            >
+              <Home size={15} />
+              Salva in casa
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="mini-icon-btn mini-icon-btn--danger"
+            onClick={() => onRemoveShoppingItem(item.id)}
+            aria-label={`Rimuovi ${item.name} dalla lista`}
+            title="Elimina dalla lista"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <div className="shopping-view">
       <header className="top-header">
         <div>
           <span className="eyebrow">
-            {shoppingList.length} {shoppingList.length === 1 ? 'cosa da prendere' : 'cose da prendere'}
+            {toBuyItems.length} da prendere
+            {inCartItems.length > 0 ? ` · ${inCartItems.length} nel carrello` : ''}
           </span>
           <h1 className="page-title">Da riprendere</h1>
         </div>
@@ -58,7 +196,7 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
         <input
           type="text"
           className="text-input text-input--compact"
-          placeholder="Aggiungi qualcosa mai avuto in casa..."
+          placeholder="Aggiungi alla spesa (es. Pane, Birra)..."
           value={manualName}
           onChange={(e) => setManualName(e.target.value)}
         />
@@ -76,147 +214,52 @@ export const ShoppingView: React.FC<ShoppingViewProps> = ({
         <div className="empty-state">
           <p>Non c&apos;è niente da ricomprare al momento.</p>
           <span className="empty-hint">
-            Quando un prodotto in casa arriva a 0, finisce automaticamente qui ricordando il suo posto.
+            Quando un prodotto in casa arriva a 0, finisce qui ricordando il suo ripiano.
           </span>
         </div>
       ) : (
         <div className="shopping-sections">
-          {inventoryOriginItems.length > 0 && (
+          {toBuyInventory.length > 0 && (
             <section className="shopping-section">
-              <h2 className="section-heading">Finiti dall&apos;inventario</h2>
+              <h2 className="section-heading">
+                Finiti in casa · tornano al loro posto ({toBuyInventory.length})
+              </h2>
               <div className="shopping-list">
-                {inventoryOriginItems.map((item) => {
-                  const liveNames = findCompartmentNames(
-                    locations,
-                    item.originLocationId,
-                    item.originCompartmentId
-                  );
-                  const locName = liveNames.locationName ?? item.originLocationName;
-                  const compName = liveNames.compartmentName ?? item.originCompartmentName;
-                  const originMissing = !liveNames.locationName || !liveNames.compartmentName;
-
-                  return (
-                    <article key={item.id} className="shopping-card">
-                      <div className="shopping-card-top">
-                        <div className="shopping-card-info">
-                          <h3 className="shopping-card-name">
-                            {item.name}
-                            {item.unit ? ` (${item.unit})` : ''}
-                          </h3>
-                          {locName && compName ? (
-                            <span className="shopping-origin-pill">
-                              <MapPin size={12} />
-                              {originMissing ? 'Ex posto: ' : 'Torna in: '}
-                              {locName} → {compName}
-                            </span>
-                          ) : (
-                            <span className="shopping-origin-pill">Posizione da scegliere</span>
-                          )}
-                        </div>
-
-                        <div className="stepper stepper--compact">
-                          <button
-                            type="button"
-                            className="stepper-btn"
-                            onClick={() => onAdjustShoppingQty(item.id, -1)}
-                            disabled={item.quantityToBuy <= 1}
-                            aria-label={`Riduci quantità da comprare per ${item.name}`}
-                          >
-                            <Minus size={16} />
-                          </button>
-                          <span className="stepper-qty">{item.quantityToBuy}</span>
-                          <button
-                            type="button"
-                            className="stepper-btn stepper-btn--plus"
-                            onClick={() => onAdjustShoppingQty(item.id, 1)}
-                            aria-label={`Aumenta quantità da comprare per ${item.name}`}
-                          >
-                            <Plus size={16} />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="shopping-card-actions">
-                        <button
-                          type="button"
-                          className="btn btn--primary btn--sm btn--grow"
-                          onClick={() => onRestockItem(item)}
-                        >
-                          <RotateCcw size={15} />
-                          Ricomprato · Rimetti a posto
-                        </button>
-                        <button
-                          type="button"
-                          className="mini-icon-btn mini-icon-btn--danger"
-                          onClick={() => onRemoveShoppingItem(item.id)}
-                          aria-label={`Rimuovi ${item.name} dalla lista`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
+                {toBuyInventory.map((item) => renderShoppingCard(item, false))}
               </div>
             </section>
           )}
 
-          {manualItems.length > 0 && (
+          {toBuyManual.length > 0 && (
             <section className="shopping-section">
-              <h2 className="section-heading">Aggiunti a mano</h2>
+              <h2 className="section-heading">
+                Aggiunti al volo ({toBuyManual.length})
+              </h2>
               <div className="shopping-list">
-                {manualItems.map((item) => (
-                  <article key={item.id} className="shopping-card">
-                    <div className="shopping-card-top">
-                      <div className="shopping-card-info">
-                        <h3 className="shopping-card-name">{item.name}</h3>
-                        <span className="shopping-origin-pill shopping-origin-pill--muted">
-                          Mai avuto in inventario
-                        </span>
-                      </div>
+                {toBuyManual.map((item) => renderShoppingCard(item, false))}
+              </div>
+            </section>
+          )}
 
-                      <div className="stepper stepper--compact">
-                        <button
-                          type="button"
-                          className="stepper-btn"
-                          onClick={() => onAdjustShoppingQty(item.id, -1)}
-                          disabled={item.quantityToBuy <= 1}
-                          aria-label={`Riduci quantità per ${item.name}`}
-                        >
-                          <Minus size={16} />
-                        </button>
-                        <span className="stepper-qty">{item.quantityToBuy}</span>
-                        <button
-                          type="button"
-                          className="stepper-btn stepper-btn--plus"
-                          onClick={() => onAdjustShoppingQty(item.id, 1)}
-                          aria-label={`Aumenta quantità per ${item.name}`}
-                        >
-                          <Plus size={16} />
-                        </button>
-                      </div>
-                    </div>
+          {inCartItems.length > 0 && (
+            <section className="shopping-section shopping-cart-section">
+              <div className="shopping-cart-header">
+                <h2 className="section-heading">
+                  <ShoppingCart size={14} /> Nel carrello ({inCartItems.length})
+                </h2>
+              </div>
 
-                    <div className="shopping-card-actions">
-                      <button
-                        type="button"
-                        className="btn btn--secondary btn--sm btn--grow"
-                        onClick={() => onRemoveShoppingItem(item.id)}
-                      >
-                        <Check size={15} />
-                        Preso
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--primary btn--sm btn--grow"
-                        onClick={() => onPlaceManualItem(item)}
-                      >
-                        <Home size={15} />
-                        Metti in casa
-                      </button>
-                    </div>
-                  </article>
-                ))}
+              <button
+                type="button"
+                className="btn btn--primary btn--gradient shopping-checkout-btn"
+                onClick={onFinishCartCheckout}
+              >
+                <Check size={18} />
+                Concludi spesa · Rimetti in casa ({inCartItems.length})
+              </button>
+
+              <div className="shopping-list">
+                {inCartItems.map((item) => renderShoppingCard(item, true))}
               </div>
             </section>
           )}

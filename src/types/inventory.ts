@@ -46,6 +46,7 @@ export interface ShoppingItem {
   originLocationName?: string;
   originCompartmentName?: string;
   barcode?: string;
+  inCart?: boolean;
   addedAt: number;
 }
 

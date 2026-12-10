@@ -1048,6 +1048,121 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleInCart = (shoppingId: string) => {
+    const target = shoppingList.find((s) => s.id === shoppingId);
+    if (!target) return;
+    const updated: ShoppingItem = { ...target, inCart: !target.inCart };
+    setShoppingList((prev) =>
+      prev.map((s) => (s.id === shoppingId ? updated : s))
+    );
+    if (isCloudActive && cloudId) {
+      void cloudSaveShopping(cloudId, updated);
+    }
+  };
+
+  const handleFinishCartCheckout = () => {
+    const checkedItems = shoppingList.filter((s) => Boolean(s.inCart));
+    if (checkedItems.length === 0) return;
+
+    const now = Date.now();
+    const workingItems = [...items];
+    const itemsToSave: InventoryItem[] = [];
+    const itemsToAdjust: Array<{ id: string; delta: number }> = [];
+    const idsToDeleteFromShopping: string[] = [];
+    let unplacedInventoryItem: ShoppingItem | null = null;
+    let restockedCount = 0;
+
+    for (const entry of checkedItems) {
+      if (entry.source !== 'inventory') {
+        idsToDeleteFromShopping.push(entry.id);
+        continue;
+      }
+
+      const { locationName, compartmentName } = findCompartmentNames(
+        locations,
+        entry.originLocationId,
+        entry.originCompartmentId
+      );
+
+      if (
+        !entry.originLocationId ||
+        !entry.originCompartmentId ||
+        !locationName ||
+        !compartmentName
+      ) {
+        if (!unplacedInventoryItem) {
+          unplacedInventoryItem = entry;
+        }
+        continue;
+      }
+
+      idsToDeleteFromShopping.push(entry.id);
+      restockedCount += 1;
+
+      const norm = normalizeName(entry.name);
+      const existingIdx = workingItems.findIndex(
+        (item) =>
+          item.locationId === entry.originLocationId &&
+          item.compartmentId === entry.originCompartmentId &&
+          (normalizeName(item.name) === norm ||
+            (Boolean(entry.barcode) && item.barcode === entry.barcode))
+      );
+
+      if (existingIdx !== -1) {
+        const existing = workingItems[existingIdx];
+        const updated: InventoryItem = {
+          ...existing,
+          quantity: roundQty(existing.quantity + entry.quantityToBuy),
+          unit: entry.unit ?? existing.unit,
+          barcode: entry.barcode ?? existing.barcode,
+          updatedAt: now
+        };
+        workingItems[existingIdx] = updated;
+        if (entry.unit || entry.barcode) {
+          itemsToSave.push(updated);
+        } else {
+          itemsToAdjust.push({ id: existing.id, delta: entry.quantityToBuy });
+        }
+      } else {
+        const created: InventoryItem = {
+          id: createId('item'),
+          name: entry.name,
+          quantity: entry.quantityToBuy,
+          unit: entry.unit,
+          locationId: entry.originLocationId,
+          compartmentId: entry.originCompartmentId,
+          barcode: entry.barcode,
+          updatedAt: now
+        };
+        workingItems.unshift(created);
+        itemsToSave.push(created);
+      }
+    }
+
+    setItems(workingItems);
+    setShoppingList((prev) =>
+      prev.filter((s) => !idsToDeleteFromShopping.includes(s.id))
+    );
+
+    if (isCloudActive && cloudId) {
+      itemsToSave.forEach((it) => void cloudSaveItem(cloudId, it));
+      itemsToAdjust.forEach(({ id, delta }) =>
+        void cloudAdjustItemDelta(cloudId, id, delta)
+      );
+      idsToDeleteFromShopping.forEach((sid) => void cloudDeleteShopping(cloudId, sid));
+    }
+
+    if (unplacedInventoryItem) {
+      setItemModal({ kind: 'place-shopping', shoppingItem: unplacedInventoryItem });
+    } else if (restockedCount > 0) {
+      showToast(
+        `${restockedCount} ${restockedCount === 1 ? 'prodotto rimesso' : 'prodotti rimessi'} al suo posto!`
+      );
+    } else {
+      showToast('Spesa completata!');
+    }
+  };
+
   const handleCopyShoppingList = async () => {
     if (shoppingList.length === 0) return;
     const lines = shoppingList.map((s) => {
@@ -1297,6 +1412,8 @@ export const App: React.FC = () => {
             locations={locations}
             onAddManual={handleAddManualShopping}
             onAdjustShoppingQty={handleAdjustShoppingQty}
+            onToggleInCart={handleToggleInCart}
+            onFinishCartCheckout={handleFinishCartCheckout}
             onRestockItem={handleRestockItem}
             onPlaceManualItem={(shoppingItem) =>
               setItemModal({ kind: 'place-shopping', shoppingItem })
