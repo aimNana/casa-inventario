@@ -1517,10 +1517,8 @@ export const App: React.FC = () => {
 
   const handleSelectTab = (tab: TabKey) => {
     setActiveTab(tab);
-    if (tab !== 'home') {
-      setSelectedLocationId(null);
-      setFocusedCompartmentId(null);
-    }
+    setSelectedLocationId(null);
+    setFocusedCompartmentId(null);
   };
 
   if (!authReady || (user && resolvingHousehold && !localOnlyMode)) {
