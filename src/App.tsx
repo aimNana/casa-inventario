@@ -22,6 +22,7 @@ import { LocationDetailView } from './components/LocationDetailView';
 import { LocationEditorModal } from './components/LocationEditorModal';
 import { MinStockManagerModal } from './components/MinStockManagerModal';
 import { MoveItemModal } from './components/MoveItemModal';
+import { OnboardingTutorialModal } from './components/OnboardingTutorialModal';
 import { ScanAndQuickAddView } from './components/ScanAndQuickAddView';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
@@ -53,15 +54,19 @@ import {
 } from './services/firestoreSync';
 import { findCompartmentNames, normalizeName, roundQty } from './state/inventoryHelpers';
 import {
+  loadInstallDismissed,
   loadItems,
   loadLocations,
   loadShoppingList,
   loadThemePreference,
+  loadTutorialSeen,
   resetAllDemoData,
+  saveInstallDismissed,
   saveItems,
   saveLocations,
   saveShoppingList,
   saveThemePreference,
+  saveTutorialSeen,
   ThemePreference
 } from './storage/localStore';
 import {
@@ -138,6 +143,12 @@ export const App: React.FC = () => {
   const [itemModal, setItemModal] = useState<ItemModalState>(null);
   const [moveItemTarget, setMoveItemTarget] = useState<InventoryItem | null>(null);
   const [minStockManagerOpen, setMinStockManagerOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState<boolean>(
+    () => !loadTutorialSeen()
+  );
+  const [installDismissed, setInstallDismissed] = useState<boolean>(() =>
+    loadInstallDismissed()
+  );
   const [duplicateConflict, setDuplicateConflict] =
     useState<DuplicateConflictState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -153,6 +164,7 @@ export const App: React.FC = () => {
     hasItemModal: itemModal !== null,
     hasMoveModal: moveItemTarget !== null,
     hasMinStockModal: minStockManagerOpen,
+    hasTutorialModal: tutorialOpen,
     hasDuplicateModal: duplicateConflict !== null
   });
   navStateRef.current = {
@@ -162,6 +174,7 @@ export const App: React.FC = () => {
     hasItemModal: itemModal !== null,
     hasMoveModal: moveItemTarget !== null,
     hasMinStockModal: minStockManagerOpen,
+    hasTutorialModal: tutorialOpen,
     hasDuplicateModal: duplicateConflict !== null
   };
 
@@ -282,6 +295,13 @@ export const App: React.FC = () => {
 
       if (state.hasDuplicateModal) {
         setDuplicateConflict(null);
+        armGuard();
+        return;
+      }
+
+      if (state.hasTutorialModal) {
+        saveTutorialSeen();
+        setTutorialOpen(false);
         armGuard();
         return;
       }
@@ -1409,14 +1429,43 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleDismissInstallBanner = () => {
+    saveInstallDismissed();
+    setInstallDismissed(true);
+  };
+
+  const handleCloseTutorial = () => {
+    saveTutorialSeen();
+    setTutorialOpen(false);
+  };
+
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     if (choice.outcome === 'accepted') {
       setInstallPrompt(null);
+    } else {
+      handleDismissInstallBanner();
     }
   };
+
+  const isStandalone =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((window.navigator as { standalone?: boolean }).standalone));
+  const isIosBrowser =
+    typeof navigator !== 'undefined' &&
+    /iphone|ipad|ipod/i.test(navigator.userAgent) &&
+    !isStandalone;
+  const homeInstallBanner: 'prompt' | 'ios' | 'hidden' =
+    isStandalone || installDismissed
+      ? 'hidden'
+      : installPrompt !== null
+        ? 'prompt'
+        : isIosBrowser
+          ? 'ios'
+          : 'hidden';
 
   const handleJumpToLocation = (locationId: string, compartmentId: string) => {
     setSelectedLocationId(locationId);
@@ -1586,6 +1635,9 @@ export const App: React.FC = () => {
             onRestockItem={handleRestockItem}
             onAddLowStockToShopping={handleAddLowStockToShopping}
             onOpenMinStockManager={() => setMinStockManagerOpen(true)}
+            installBanner={homeInstallBanner}
+            onInstallPwa={() => void handleInstallPwa()}
+            onDismissInstallBanner={handleDismissInstallBanner}
           />
         )}
 
@@ -1838,6 +1890,13 @@ export const App: React.FC = () => {
           locations={locations}
           onSetMinQuantity={handleSetMinQuantity}
           onClose={() => setMinStockManagerOpen(false)}
+        />
+      )}
+
+      {tutorialOpen && (
+        <OnboardingTutorialModal
+          householdLabel={activeHousehold?.label ?? 'Casamia'}
+          onFinish={handleCloseTutorial}
         />
       )}
 

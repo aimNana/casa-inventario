@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,12 +6,15 @@ import {
   Check,
   Cloud,
   CloudOff,
+  Download,
   Plus,
   QrCode,
   RefreshCw,
   RotateCcw,
   ShoppingBasket,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Smartphone,
+  X
 } from 'lucide-react';
 import { SyncStatus } from '../services/firestoreSync';
 import {
@@ -44,6 +47,9 @@ interface HomeViewProps {
   onRestockItem: (item: ShoppingItem) => void;
   onAddLowStockToShopping: (item: InventoryItem) => void;
   onOpenMinStockManager: () => void;
+  installBanner?: 'prompt' | 'ios' | 'hidden';
+  onInstallPwa?: () => void;
+  onDismissInstallBanner?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -59,8 +65,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenShopping,
   onRestockItem,
   onAddLowStockToShopping,
-  onOpenMinStockManager
+  onOpenMinStockManager,
+  installBanner = 'hidden',
+  onInstallPwa,
+  onDismissInstallBanner
 }) => {
+  const [iosGuideOpen, setIosGuideOpen] = useState(false);
   const totalCount = items.length;
 
   const expiringItems = useMemo(() => {
@@ -90,6 +100,57 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="home-view">
+      {installBanner !== 'hidden' && (
+        <div className="install-banner" role="region" aria-label="Installa applicazione">
+          <div className="install-banner-main">
+            <div className="install-banner-text">
+              <Smartphone size={15} className="install-banner-icon" />
+              <span>
+                {installBanner === 'ios'
+                  ? 'Aggiungi Casamia alla Home'
+                  : 'Installa Casamia sulla Home'}
+              </span>
+            </div>
+            <div className="install-banner-actions">
+              {installBanner === 'prompt' && onInstallPwa ? (
+                <button
+                  type="button"
+                  className="install-banner-cta"
+                  onClick={onInstallPwa}
+                >
+                  <Download size={12} />
+                  Installa
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="install-banner-cta"
+                  onClick={() => setIosGuideOpen((v) => !v)}
+                >
+                  {iosGuideOpen ? 'Chiudi' : 'Come fare'}
+                </button>
+              )}
+              {onDismissInstallBanner && (
+                <button
+                  type="button"
+                  className="install-banner-close"
+                  onClick={onDismissInstallBanner}
+                  aria-label="Nascondi suggerimento installazione"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+          {installBanner === 'ios' && iosGuideOpen && (
+            <p className="install-banner-ios-tip">
+              Tocca <strong>Condividi</strong> nella barra del browser e scegli{' '}
+              <strong>Aggiungi alla schermata Home</strong>.
+            </p>
+          )}
+        </div>
+      )}
+
       <header className="home-hero-bar">
         <div className="home-hero-top">
           <div>
