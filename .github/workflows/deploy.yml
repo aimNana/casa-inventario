@@ -32,7 +32,7 @@ jobs:
 
       - name: Build PWA
         env:
-          VITE_BASE: /casa-inventario/
+          VITE_BASE: /casamia-pwa/
         run: npm run build
 
       - name: Upload artifact

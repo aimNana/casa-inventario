@@ -6,7 +6,7 @@
     <sub>Designed for one-handed mobile use · Italian UI</sub>
   </p>
   <p>
-    <a href="https://aimnana.github.io/casa-inventario/">
+    <a href="https://aimnana.github.io/casamia-pwa/">
       <img src="https://img.shields.io/badge/Open_PWA-GitHub_Pages-8b5cf6?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Open PWA on GitHub Pages" />
     </a>
     <img src="https://img.shields.io/badge/Offline_First-IndexedDB-ec4899?style=for-the-badge" alt="Offline-First IndexedDB" />
@@ -14,7 +14,7 @@
     <img src="https://img.shields.io/badge/UI-Italiano-059669?style=for-the-badge" alt="UI in Italian" />
   </p>
   <p>
-    <a href="https://github.com/aimNana/casa-inventario/issues/new?title=Request%3A%20English%20UI%20translation&body=Hi!%20I%20would%20love%20to%20use%20Casamia%20with%20an%20English%20UI.">
+    <a href="https://github.com/aimNana/casamia-pwa/issues/new?title=Request%3A%20English%20UI%20translation&body=Hi!%20I%20would%20love%20to%20use%20Casamia%20with%20an%20English%20UI.">
       <img src="https://img.shields.io/badge/English_UI%3F-Request_Translation-f59e0b?style=flat-square&logo=github&logoColor=white" alt="Request English UI translation via GitHub Issue" />
     </a>
   </p>
@@ -135,6 +135,6 @@ service cloud.firestore {
 
 ## Installing as a PWA
 
-1. Open **[https://aimnana.github.io/casa-inventario/](https://aimnana.github.io/casa-inventario/)** on Android (Chrome) or iOS (Safari).
+1. Open **[https://aimnana.github.io/casamia-pwa/](https://aimnana.github.io/casamia-pwa/)** on Android (Chrome) or iOS (Safari).
 2. Tap **Installa** on the top banner (or use **Browser Menu → Add to Home Screen**).
 3. Once cached, the app launches full-screen and works offline.
