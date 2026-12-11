@@ -54,7 +54,8 @@ const shoppingCol = (householdId: string) =>
 const catalogCol = (householdId: string) =>
   collection(db, 'households', householdId, 'catalog');
 
-function getCachedHousehold(email: string): HouseholdDescriptor | null {
+export function getCachedHousehold(email: string | null | undefined): HouseholdDescriptor | null {
+  if (!email) return null;
   try {
     const raw = localStorage.getItem(HOUSEHOLD_CACHE_KEY);
     if (!raw) return null;

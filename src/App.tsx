@@ -28,6 +28,7 @@ import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { ShoppingView } from './components/ShoppingView';
 import { createId } from './data/defaultLocations';
+import { APP_NEWS_VERSION } from './data/whatsNew';
 import {
   BarcodeProductInfo,
   loadBarcodeCatalog,
@@ -46,6 +47,7 @@ import {
   cloudSaveItem,
   cloudSaveLocation,
   cloudSaveShopping,
+  getCachedHousehold,
   HouseholdDescriptor,
   resolveUserHousehold,
   seedCloudIfEmpty,
@@ -53,10 +55,12 @@ import {
   SyncStatus
 } from './services/firestoreSync';
 import { findCompartmentNames, normalizeName, roundQty } from './state/inventoryHelpers';
+import { WhatsNewModal } from './components/WhatsNewModal';
 import {
   loadInstallDismissed,
   loadItems,
   loadLocations,
+  loadSeenNewsVersion,
   loadShoppingList,
   loadThemePreference,
   loadTutorialSeen,
@@ -64,6 +68,7 @@ import {
   saveInstallDismissed,
   saveItems,
   saveLocations,
+  saveSeenNewsVersion,
   saveShoppingList,
   saveThemePreference,
   saveTutorialSeen,
@@ -146,6 +151,9 @@ export const App: React.FC = () => {
   const [tutorialOpen, setTutorialOpen] = useState<boolean>(
     () => !loadTutorialSeen()
   );
+  const [whatsNewOpen, setWhatsNewOpen] = useState<boolean>(
+    () => loadTutorialSeen() && loadSeenNewsVersion() !== APP_NEWS_VERSION
+  );
   const [installDismissed, setInstallDismissed] = useState<boolean>(() =>
     loadInstallDismissed()
   );
@@ -165,6 +173,7 @@ export const App: React.FC = () => {
     hasMoveModal: moveItemTarget !== null,
     hasMinStockModal: minStockManagerOpen,
     hasTutorialModal: tutorialOpen,
+    hasWhatsNewModal: whatsNewOpen,
     hasDuplicateModal: duplicateConflict !== null
   });
   navStateRef.current = {
@@ -175,6 +184,7 @@ export const App: React.FC = () => {
     hasMoveModal: moveItemTarget !== null,
     hasMinStockModal: minStockManagerOpen,
     hasTutorialModal: tutorialOpen,
+    hasWhatsNewModal: whatsNewOpen,
     hasDuplicateModal: duplicateConflict !== null
   };
 
@@ -301,7 +311,15 @@ export const App: React.FC = () => {
 
       if (state.hasTutorialModal) {
         saveTutorialSeen();
+        saveSeenNewsVersion(APP_NEWS_VERSION);
         setTutorialOpen(false);
+        armGuard();
+        return;
+      }
+
+      if (state.hasWhatsNewModal) {
+        saveSeenNewsVersion(APP_NEWS_VERSION);
+        setWhatsNewOpen(false);
         armGuard();
         return;
       }
@@ -378,33 +396,44 @@ export const App: React.FC = () => {
     let unsubscribe = () => {};
 
     const startSync = async () => {
-      setResolvingHousehold(true);
-      const resolved = await resolveUserHousehold(user.email);
-      if (cancelled) return;
+      const cached = getCachedHousehold(user.email);
+      let resolved = cached;
 
-      if (!resolved) {
-        setActiveHousehold(null);
+      if (cached) {
+        setActiveHousehold(cached);
         setResolvingHousehold(false);
-        setPermissionDenied(true);
-        return;
+      } else {
+        setResolvingHousehold(true);
+        resolved = await resolveUserHousehold(user.email);
+        if (cancelled) return;
+
+        if (!resolved) {
+          setActiveHousehold(null);
+          setResolvingHousehold(false);
+          setPermissionDenied(true);
+          return;
+        }
+
+        setActiveHousehold(resolved);
+        setResolvingHousehold(false);
       }
 
-      setActiveHousehold(resolved);
-      setResolvingHousehold(false);
+      if (!resolved || cancelled) return;
 
-      const localLocs = loadLocations();
-      const localIts = loadItems(localLocs);
-      const localShop = loadShoppingList(localLocs);
-      const localCat = loadBarcodeCatalog();
+      if (!cached) {
+        const localLocs = loadLocations();
+        const localIts = loadItems(localLocs);
+        const localShop = loadShoppingList(localLocs);
+        const localCat = loadBarcodeCatalog();
 
-      await seedCloudIfEmpty(resolved.id, {
-        locations: localLocs,
-        items: localIts,
-        shoppingList: localShop,
-        catalog: localCat
-      });
-
-      if (cancelled) return;
+        await seedCloudIfEmpty(resolved.id, {
+          locations: localLocs,
+          items: localIts,
+          shoppingList: localShop,
+          catalog: localCat
+        });
+        if (cancelled) return;
+      }
 
       unsubscribe = subscribeHousehold(resolved.id, {
         onLocations: (nextLocs) => {
@@ -427,6 +456,7 @@ export const App: React.FC = () => {
           setSyncStatus(status);
         },
         onPermissionDenied: () => {
+          clearCachedHousehold(user.email);
           setPermissionDenied(true);
         }
       });
@@ -1436,7 +1466,13 @@ export const App: React.FC = () => {
 
   const handleCloseTutorial = () => {
     saveTutorialSeen();
+    saveSeenNewsVersion(APP_NEWS_VERSION);
     setTutorialOpen(false);
+  };
+
+  const handleCloseWhatsNew = () => {
+    saveSeenNewsVersion(APP_NEWS_VERSION);
+    setWhatsNewOpen(false);
   };
 
   const handleInstallPwa = async () => {
@@ -1575,11 +1611,7 @@ export const App: React.FC = () => {
     return (
       <div className="auth-gate-shell">
         <div className="auth-gate-card">
-          <p>
-            {resolvingHousehold
-              ? 'Apertura della tua casa...'
-              : 'Caricamento Casamia...'}
-          </p>
+          <p>Caricamento Casamia...</p>
         </div>
       </div>
     );
@@ -1898,6 +1930,10 @@ export const App: React.FC = () => {
           householdLabel={activeHousehold?.label ?? 'Casamia'}
           onFinish={handleCloseTutorial}
         />
+      )}
+
+      {whatsNewOpen && !tutorialOpen && (
+        <WhatsNewModal onClose={handleCloseWhatsNew} />
       )}
 
       {duplicateConflict !== null && (

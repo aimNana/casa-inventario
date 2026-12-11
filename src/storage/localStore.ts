@@ -7,6 +7,7 @@ const ITEMS_STORAGE_KEY = 'casamia_items_v1';
 const SHOPPING_STORAGE_KEY = 'casamia_shopping_v1';
 const THEME_STORAGE_KEY = 'casamia_theme_v1';
 const TUTORIAL_SEEN_KEY = 'casamia_onboarding_seen_v1';
+const WHATS_NEW_SEEN_KEY = 'casamia_whats_new_version_v1';
 const INSTALL_DISMISSED_KEY = 'casamia_install_dismissed_v1';
 
 export type ThemePreference = 'auto' | 'light' | 'dark';
@@ -42,6 +43,22 @@ export function loadTutorialSeen(): boolean {
 export function saveTutorialSeen(): void {
   try {
     localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadSeenNewsVersion(): string | null {
+  try {
+    return localStorage.getItem(WHATS_NEW_SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveSeenNewsVersion(version: string): void {
+  try {
+    localStorage.setItem(WHATS_NEW_SEEN_KEY, version);
   } catch {
     // Ignore storage errors
   }
