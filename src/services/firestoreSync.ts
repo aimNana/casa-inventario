@@ -16,14 +16,20 @@ import { BarcodeProductInfo } from './barcodeLookup';
 import { db } from './firebase';
 
 export interface HouseholdDescriptor {
-  id: 'casa-nostra' | 'bricconcella';
+  id: string;
   label: string;
 }
 
-export const HOUSEHOLDS: HouseholdDescriptor[] = [
-  { id: 'casa-nostra', label: 'Casa MiLo' },
-  { id: 'bricconcella', label: 'Casa Bricconcella' }
-];
+const customHouseholdId = import.meta.env.VITE_HOUSEHOLD_ID?.trim();
+const customHouseholdLabel =
+  import.meta.env.VITE_HOUSEHOLD_LABEL?.trim() || 'Casa Mia';
+
+export const HOUSEHOLDS: HouseholdDescriptor[] = customHouseholdId
+  ? [{ id: customHouseholdId, label: customHouseholdLabel }]
+  : [
+      { id: 'casa-nostra', label: 'Casa MiLo' },
+      { id: 'bricconcella', label: 'Casa Bricconcella' }
+    ];
 
 const HOUSEHOLD_CACHE_KEY = 'casamia_household_map_v1';
 

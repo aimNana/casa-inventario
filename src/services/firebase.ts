@@ -6,14 +6,16 @@ import {
   persistentMultipleTabManager
 } from 'firebase/firestore';
 
+const env = import.meta.env;
+
 const firebaseConfig = {
-  apiKey: 'AIzaSyDmSdlXQOelaemtPh8VnZCy8c9bJb04UcY',
-  authDomain: 'casa-mia-1998.firebaseapp.com',
-  projectId: 'casa-mia-1998',
-  storageBucket: 'casa-mia-1998.firebasestorage.app',
-  messagingSenderId: '11365290303',
-  appId: '1:11365290303:web:f94a800162b7d9ce7ac38a',
-  measurementId: 'G-F2NGVBBSC1'
+  apiKey: env.VITE_FIREBASE_API_KEY || 'AIzaSyDmSdlXQOelaemtPh8VnZCy8c9bJb04UcY',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'casa-mia-1998.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'casa-mia-1998',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'casa-mia-1998.firebasestorage.app',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '11365290303',
+  appId: env.VITE_FIREBASE_APP_ID || '1:11365290303:web:f94a800162b7d9ce7ac38a',
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || 'G-F2NGVBBSC1'
 };
 
 export const firebaseApp = initializeApp(firebaseConfig);
