@@ -62,10 +62,10 @@ When an item runs out, it automatically moves into a shared **Da riprendere** (*
 | **Illustrated Spaces** | 7 customizable furniture models (**Frigo**, **Freezer**, **Dispensa**, **Armadietto**, **Mobile bagno**, **Cassettiera**, **Scatola**) with pastel category styling, shelf/drawer counts visible upfront, and responsive multi-column layout on foldables and wide screens. |
 | **One-Tap Stock &amp; Smart Move (`⇄`)** | `+` / `−` steppers with automatic `±0.5` steps for `g` and `kg`, direct delete with a 4.5s *Undo* toast, and quick **`⇄` Move** between shelves/locations that defaults to moving `1` unit when splitting stocks (e.g., moving one opened jar from Pantry to Fridge). |
 | **Auto Shopping List** | Reaching `0` automatically sends items to **Da riprendere** keeping track of their origin shelf; includes live *In Cart* ticking, 1-tap *Restock* back to place, batch checkout, and WhatsApp-ready clipboard copy. |
-| **Expiry &amp; Low-Stock Alerts** | Optional expiry badges (highlighted 4 days ahead) and optional per-item minimum stock thresholds (with a bulk manager in Settings) that alert in Home with a manual `+ Spesa` button. |
+| **Expiry &amp; Low-Stock Alerts** | Optional expiry badges (highlighted 4 days ahead) and optional per-item minimum stock thresholds (with a bulk manager in **Opzioni**) that surface in Home under **Scorte in esaurimento** with a manual `+ Spesa` button. |
 | **Fast Onboarding &amp; Barcode Scan** | Camera barcode scanning (`@zxing/browser`) with continuous burst mode, parallel lookup across **Open Food / Beauty / Products / Pet Food Facts**, shared custom barcode memory in Firestore, multiline list parser, and 1-tap staple presets. |
 | **Offline-First &amp; Sync** | Works offline via Firestore IndexedDB persistence and merges concurrent `+1` / `−1` edits safely with atomic `increment` deltas, plus cross-shelf duplicate detection. |
-| **Backup &amp; Polish** | Complete `.json` backup export/import (`merge` or `replace`), `Auto / Light / Dark` theme slider, smart Android Back gesture handling, discreet browser install banner, and a 4-step first-run tutorial. |
+| **Backup, Guides &amp; Polish** | Complete `.json` backup export/import (`merge` or `replace`), `Auto / Light / Dark` theme slider, smart Android Back gesture handling, discreet browser install banner, 4-step **Guida rapida** tutorial, **What&apos;s New** release modal, and an offline-cached illustrated **Manuale PDF** directly inside **Opzioni → Guida e aiuto**. |
 
 ---
 

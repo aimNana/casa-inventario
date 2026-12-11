@@ -1,19 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#8B5CF6" />
-      <stop offset="100%" stop-color="#EC4899" />
+    <linearGradient id="bg2b" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6F0FF" />
+      <stop offset="100%" stop-color="#FFE9F4" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="url(#bgGrad)" />
-  <path d="M96 232L256 106l160 126v170a26 26 0 0 1-26 26H122a26 26 0 0 1-26-26V232z" fill="#FBF8FD" />
-  <circle cx="256" cy="296" r="88" fill="#CBEAFE" opacity="0.7" />
-  <rect x="180" y="212" width="152" height="174" rx="22" fill="#FFFFFF" stroke="#2563EB" stroke-width="12" />
-  <line x1="180" y1="274" x2="332" y2="274" stroke="#2563EB" stroke-width="10" />
-  <line x1="180" y1="330" x2="332" y2="330" stroke="#2563EB" stroke-width="10" />
-  <rect x="206" y="232" width="36" height="32" rx="8" fill="#FED7AA" stroke="#EA580C" stroke-width="7" />
-  <circle cx="288" cy="248" r="15" fill="#FBCFE8" stroke="#EC4899" stroke-width="7" />
-  <rect x="208" y="290" width="44" height="30" rx="8" fill="#A7F3D0" stroke="#059669" stroke-width="7" />
-  <circle cx="290" cy="305" r="14" fill="#FDE68A" stroke="#D97706" stroke-width="7" />
-  <rect x="210" y="346" width="92" height="24" rx="8" fill="#DDD6FE" stroke="#8B5CF6" stroke-width="6" />
+  <rect width="512" height="512" rx="116" fill="url(#bg2b)" />
+  <circle cx="195" cy="264" r="115" fill="#DBEAFE" />
+  <circle cx="338" cy="280" r="96" fill="#FFEDD5" />
+  <circle cx="290" cy="148" r="56" fill="#EDE9FE" opacity="0.85" />
+  <path d="M366 106 L375 127 L396 136 L375 145 L366 166 L357 145 L336 136 L357 127 Z" fill="#EC4899" />
+  <path d="M98 112 L104 126 L118 132 L104 138 L98 152 L92 138 L78 132 L92 126 Z" fill="#8B5CF6" />
+  <circle cx="426" cy="214" r="11" fill="#10B981" />
+  <circle cx="88" cy="364" r="10" fill="#F97316" />
+  <rect x="110" y="132" width="172" height="256" rx="40" fill="#FFFFFF" stroke="#2563EB" stroke-width="18" />
+  <line x1="114" y1="226" x2="278" y2="226" stroke="#2563EB" stroke-width="16" />
+  <line x1="242" y1="166" x2="242" y2="196" stroke="#8B5CF6" stroke-width="16" stroke-linecap="round" />
+  <line x1="242" y1="264" x2="242" y2="322" stroke="#8B5CF6" stroke-width="16" stroke-linecap="round" />
+  <rect x="142" y="256" width="64" height="72" rx="16" fill="#DBEAFE" />
+  <rect x="272" y="218" width="128" height="170" rx="30" fill="#FFEDD5" stroke="#EA580C" stroke-width="18" />
+  <rect x="296" y="184" width="80" height="34" rx="12" fill="#FDBA74" stroke="#EA580C" stroke-width="14" />
+  <rect x="302" y="270" width="68" height="56" rx="12" fill="#FFFFFF" />
 </svg>

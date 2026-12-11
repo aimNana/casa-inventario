@@ -71,7 +71,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDismissInstallBanner
 }) => {
   const [iosGuideOpen, setIosGuideOpen] = useState(false);
-  const totalCount = items.length;
 
   const expiringItems = useMemo(() => {
     return items
@@ -154,11 +153,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="home-hero-bar">
         <div className="home-hero-top">
           <div>
-            <div className="eyebrow-row">
-              <span className="eyebrow">
-                {totalCount} {totalCount === 1 ? 'prodotto in casa' : 'prodotti in casa'}
-              </span>
-              {syncBadge && (
+            <span className="eyebrow">Dispensa</span>
+            <h1 className="page-title">{householdLabel}</h1>
+            {syncBadge && (
+              <div className="home-sync-row">
                 <span
                   className={`sync-pill sync-pill--${
                     syncBadge.mode === 'local' ? 'offline' : syncBadge.status
@@ -182,9 +180,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     </>
                   )}
                 </span>
-              )}
-            </div>
-            <h1 className="page-title">{householdLabel}</h1>
+              </div>
+            )}
           </div>
 
           <button type="button" className="pill-action" onClick={onAddLocation}>
@@ -230,16 +227,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {lowStockItems.length > 0 && (
-        <section className="low-stock-banner" aria-label="Prodotti sotto scorta minima">
+        <section className="low-stock-banner" aria-label="Scorte in esaurimento">
           <div className="low-stock-banner-head">
             <div className="low-stock-banner-title">
               <Bell size={16} />
-              <strong>
-                {lowStockItems.length}{' '}
-                {lowStockItems.length === 1
-                  ? 'prodotto sotto scorta'
-                  : 'prodotti sotto scorta'}
-              </strong>
+              <strong>Scorte in esaurimento ({lowStockItems.length})</strong>
             </div>
             <button
               type="button"

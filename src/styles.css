@@ -3154,3 +3154,11 @@ textarea {
   background: #1d2d4e;
   color: #93c5fd;
 }
+
+.home-sync-row {
+  margin-top: 0.35rem;
+}
+
+a.btn {
+  text-decoration: none;
+}

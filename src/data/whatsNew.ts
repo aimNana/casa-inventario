@@ -15,7 +15,7 @@ export const WHATS_NEW_ITEMS: WhatsNewEntry[] = [
     accent: 'purple',
     title: 'Scorte minime (solo avviso)',
     description:
-      'Imposta una soglia su un prodotto o da Altro → Gestisci scorte minime: quando scende sotto soglia appare in Casa con il tasto + Spesa.'
+      'Imposta una soglia su un prodotto o da Opzioni → Gestisci scorte minime: quando scende sotto soglia appare in Casa con il tasto + Spesa.'
   },
   {
     id: 'move-one',

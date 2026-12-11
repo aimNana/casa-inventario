@@ -53,12 +53,13 @@ export const NavShoppingIcon: React.FC = () => (
 
 export const NavSettingsIcon: React.FC = () => (
   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="12" r="4" fill="#FED7AA" stroke="currentColor" strokeWidth="2" />
     <path
-      d="M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7.1 7.1M16.9 16.9L18.4 18.4M18.4 5.6L16.9 7.1M7.1 16.9L5.6 18.4"
+      d="M12 3.2L13.7 4.7L16 4.4L16.9 6.5L19.1 7.2L19 9.5L20.6 11.2L19.6 13.3L20.5 15.5L18.7 16.9L18.4 19.2L16.1 19.5L14.6 21.1L12.4 20.3L10.3 21.1L8.8 19.5L6.5 19.2L6.2 16.9L4.4 15.5L5.3 13.3L4.3 11.2L5.9 9.5L5.8 7.2L8 6.5L8.9 4.4L11.2 4.7L12 3.2Z"
+      fill="#EDE9FE"
       stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
+      strokeWidth="1.9"
+      strokeLinejoin="round"
     />
+    <circle cx="12" cy="12" r="3" fill="#FFFFFF" stroke="currentColor" strokeWidth="1.9" />
   </svg>
 );

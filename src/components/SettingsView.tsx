@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  BookOpen,
   Cloud,
   CloudOff,
   Download,
+  FileText,
   LogIn,
   LogOut,
   Monitor,
@@ -38,6 +40,7 @@ interface SettingsViewProps {
   };
   onChangeTheme: (pref: ThemePreference) => void;
   onOpenMinStockManager: () => void;
+  onOpenTutorial: () => void;
   onExportBackup: () => void;
   onImportBackup: (backup: CasaMiaBackup, mode: 'replace' | 'merge') => void;
   canInstallPwa: boolean;
@@ -56,6 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   stats,
   onChangeTheme,
   onOpenMinStockManager,
+  onOpenTutorial,
   onExportBackup,
   onImportBackup,
   canInstallPwa,
@@ -99,7 +103,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <header className="top-header">
         <div>
           <span className="eyebrow">{householdLabel}</span>
-          <h1 className="page-title">Impostazioni</h1>
+          <h1 className="page-title">Opzioni</h1>
         </div>
       </header>
 
@@ -179,6 +183,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <Bell size={17} />
           Gestisci scorte minime
         </button>
+      </section>
+
+      {/* Help & Guide */}
+      <section className="settings-card">
+        <h2 className="section-heading">Guida e aiuto</h2>
+        <p className="settings-subtext">
+          Rivedi le schermate introduttive dell&apos;app oppure apri il manuale utente illustrato.
+        </p>
+        <div className="backup-actions-row">
+          <button
+            type="button"
+            className="btn btn--secondary btn--sm btn--grow"
+            onClick={onOpenTutorial}
+          >
+            <BookOpen size={16} />
+            Guida rapida
+          </button>
+          <a
+            href="./manuale-casamia.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn--secondary btn--sm btn--grow"
+          >
+            <FileText size={16} />
+            Manuale PDF
+          </a>
+        </div>
       </section>
 
       {/* Theme Selector */}

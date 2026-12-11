@@ -1769,6 +1769,7 @@ export const App: React.FC = () => {
             }}
             onChangeTheme={setThemePreference}
             onOpenMinStockManager={() => setMinStockManagerOpen(true)}
+            onOpenTutorial={() => setTutorialOpen(true)}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             canInstallPwa={installPrompt !== null}
@@ -1842,7 +1843,7 @@ export const App: React.FC = () => {
           onClick={() => handleSelectTab('settings')}
         >
           <NavSettingsIcon />
-          <span>Altro</span>
+          <span>Opzioni</span>
         </button>
       </nav>
 
