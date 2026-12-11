@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Bell,
   Cloud,
   CloudOff,
   Download,
@@ -33,8 +34,10 @@ interface SettingsViewProps {
     items: number;
     shopping: number;
     barcodes: number;
+    lowStockMonitored: number;
   };
   onChangeTheme: (pref: ThemePreference) => void;
+  onOpenMinStockManager: () => void;
   onExportBackup: () => void;
   onImportBackup: (backup: CasaMiaBackup, mode: 'replace' | 'merge') => void;
   canInstallPwa: boolean;
@@ -52,6 +55,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   themePreference,
   stats,
   onChangeTheme,
+  onOpenMinStockManager,
   onExportBackup,
   onImportBackup,
   canInstallPwa,
@@ -164,6 +168,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </section>
       )}
+
+      {/* Low-stock bulk manager */}
+      <section className="settings-card">
+        <h2 className="section-heading">Avvisi scorta minima</h2>
+        <p className="settings-subtext">
+          Scegli rapidamente per quali prodotti ricevere un avviso in Home quando scendono sotto la soglia ({stats.lowStockMonitored} {stats.lowStockMonitored === 1 ? 'attivo' : 'attivi'}).
+        </p>
+        <button type="button" className="btn btn--secondary" onClick={onOpenMinStockManager}>
+          <Bell size={17} />
+          Gestisci scorte minime
+        </button>
+      </section>
 
       {/* Theme Selector */}
       <section className="settings-card">

@@ -1,6 +1,20 @@
 import React from 'react';
-import { Clock, MapPin, Minus, Pencil, Plus, Trash2 } from 'lucide-react';
-import { getExpiryStatus, getQuantityStep } from '../state/inventoryHelpers';
+import {
+  ArrowRightLeft,
+  Bell,
+  Clock,
+  MapPin,
+  Minus,
+  Pencil,
+  Plus,
+  ShoppingBasket,
+  Trash2
+} from 'lucide-react';
+import {
+  getExpiryStatus,
+  getQuantityStep,
+  isLowStock
+} from '../state/inventoryHelpers';
 import { InventoryItem } from '../types/inventory';
 
 interface ItemRowProps {
@@ -8,8 +22,11 @@ interface ItemRowProps {
   locationLabel?: string;
   onAdjust: (itemId: string, delta: number) => void;
   onEdit: (item: InventoryItem) => void;
+  onMove?: (item: InventoryItem) => void;
   onDelete: (itemId: string) => void;
   onOpenLocation?: () => void;
+  onAddToShopping?: (item: InventoryItem) => void;
+  inShoppingList?: boolean;
 }
 
 export const ItemRow: React.FC<ItemRowProps> = ({
@@ -17,12 +34,16 @@ export const ItemRow: React.FC<ItemRowProps> = ({
   locationLabel,
   onAdjust,
   onEdit,
+  onMove,
   onDelete,
-  onOpenLocation
+  onOpenLocation,
+  onAddToShopping,
+  inShoppingList
 }) => {
   const step = getQuantityStep(item.unit);
   const isLastOne = item.quantity <= step;
   const expiry = getExpiryStatus(item.expiryDate);
+  const lowStock = isLowStock(item);
 
   return (
     <div className="item-row">
@@ -66,6 +87,24 @@ export const ItemRow: React.FC<ItemRowProps> = ({
               {expiry.label}
             </span>
           )}
+
+          {lowStock && (
+            <span className="low-stock-pill">
+              <Bell size={10} />
+              Scorta bassa
+            </span>
+          )}
+
+          {lowStock && onAddToShopping && !inShoppingList && (
+            <button
+              type="button"
+              className="low-stock-add-btn"
+              onClick={() => onAddToShopping(item)}
+            >
+              <ShoppingBasket size={11} />
+              + Spesa
+            </button>
+          )}
         </div>
       </div>
 
@@ -104,6 +143,18 @@ export const ItemRow: React.FC<ItemRowProps> = ({
             <Plus size={17} />
           </button>
         </div>
+
+        {onMove && (
+          <button
+            type="button"
+            className="item-move-btn"
+            onClick={() => onMove(item)}
+            aria-label={`Sposta ${item.name}`}
+            title="Sposta in un altro luogo o ripiano"
+          >
+            <ArrowRightLeft size={14} />
+          </button>
+        )}
 
         <button
           type="button"

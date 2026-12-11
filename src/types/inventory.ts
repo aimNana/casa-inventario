@@ -27,6 +27,7 @@ export interface InventoryItem {
   name: string;
   quantity: number;
   unit?: string;
+  minQuantity?: number;
   locationId: string;
   compartmentId: string;
   barcode?: string;

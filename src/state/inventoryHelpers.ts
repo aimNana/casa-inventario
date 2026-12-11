@@ -30,6 +30,14 @@ export function getQuantityStep(unit?: string): number {
   return 1;
 }
 
+export function isLowStock(item: Pick<InventoryItem, 'quantity' | 'minQuantity'>): boolean {
+  return (
+    typeof item.minQuantity === 'number' &&
+    item.minQuantity > 0 &&
+    item.quantity <= item.minQuantity
+  );
+}
+
 export interface ExpiryStatus {
   level: 'expired' | 'soon' | 'ok';
   daysLeft: number;

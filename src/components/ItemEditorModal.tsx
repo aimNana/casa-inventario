@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, Camera, Minus, Plus, ShoppingBasket, Trash2, X } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  Bell,
+  Calendar,
+  Camera,
+  Minus,
+  Plus,
+  ShoppingBasket,
+  Trash2,
+  X
+} from 'lucide-react';
 import { getQuantityStep, roundQty } from '../state/inventoryHelpers';
 import { InventoryItem, Location, QUICK_UNITS } from '../types/inventory';
 import { compressImageToDataUrl } from '../utils/imageCompress';
@@ -9,6 +19,7 @@ export interface ItemDraft {
   name: string;
   quantity: number;
   unit?: string;
+  minQuantity?: number;
   locationId: string;
   compartmentId: string;
   barcode?: string;
@@ -27,6 +38,7 @@ interface ItemEditorModalProps {
   locations: Location[];
   onSave: (draft: ItemDraft) => void;
   onMoveToShopping?: (itemId: string) => void;
+  onOpenMove?: (item: InventoryItem) => void;
   onDelete?: (itemId: string) => void;
   onClose: () => void;
 }
@@ -42,6 +54,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   locations,
   onSave,
   onMoveToShopping,
+  onOpenMove,
   onDelete,
   onClose
 }) => {
@@ -56,6 +69,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   const [name, setName] = useState(initialItem?.name ?? initialName);
   const [quantity, setQuantity] = useState(initialItem?.quantity ?? initialQuantity);
   const [unit, setUnit] = useState(initialItem?.unit ?? initialUnit);
+  const [minQuantity, setMinQuantity] = useState<number | undefined>(initialItem?.minQuantity);
   const [locationId, setLocationId] = useState(defaultLoc?.id ?? '');
   const [compartmentId, setCompartmentId] = useState(defaultComp?.id ?? '');
   const [expiryDate, setExpiryDate] = useState(initialItem?.expiryDate ?? '');
@@ -63,6 +77,7 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
   const [photoBusy, setPhotoBusy] = useState(false);
 
   const qtyStep = getQuantityStep(unit);
+  const minStockPresets = qtyStep < 1 ? [0.5, 1, 2] : [1, 2, 3];
 
   const currentLoc = locations.find((l) => l.id === locationId) ?? locations[0];
   const sortedCompartments = currentLoc
@@ -102,6 +117,10 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
       name: cleaned,
       quantity: roundQty(Math.max(minQty, quantity)),
       unit: unit.trim() || undefined,
+      minQuantity:
+        typeof minQuantity === 'number' && minQuantity > 0
+          ? roundQty(minQuantity)
+          : undefined,
       locationId,
       compartmentId,
       barcode: initialItem?.barcode,
@@ -251,6 +270,64 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
             </div>
           )}
 
+          <div className="field-group">
+            <span className="field-label">
+              <Bell size={14} /> Scorta minima (avvisa quando ≤)
+            </span>
+            <div className="min-stock-editor-row">
+              <button
+                type="button"
+                className={`kind-chip kind-chip--sub ${
+                  !minQuantity ? 'kind-chip--active' : ''
+                }`}
+                onClick={() => setMinQuantity(undefined)}
+              >
+                Spento
+              </button>
+              {minStockPresets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`kind-chip kind-chip--sub ${
+                    minQuantity === preset ? 'kind-chip--active' : ''
+                  }`}
+                  onClick={() => setMinQuantity(preset)}
+                >
+                  {preset}
+                  {unit ? ` ${unit}` : ''}
+                </button>
+              ))}
+              {typeof minQuantity === 'number' && minQuantity > 0 && (
+                <div className="stepper stepper--compact">
+                  <button
+                    type="button"
+                    className="stepper-btn stepper-btn--xs"
+                    onClick={() =>
+                      setMinQuantity((m) => {
+                        const next = roundQty((m ?? qtyStep) - qtyStep);
+                        return next > 0 ? next : undefined;
+                      })
+                    }
+                    aria-label="Diminuisci scorta minima"
+                  >
+                    <Minus size={14} />
+                  </button>
+                  <span className="stepper-qty stepper-qty--sm">{minQuantity}</span>
+                  <button
+                    type="button"
+                    className="stepper-btn stepper-btn--plus stepper-btn--xs"
+                    onClick={() =>
+                      setMinQuantity((m) => roundQty((m ?? 0) + qtyStep))
+                    }
+                    aria-label="Aumenta scorta minima"
+                  >
+                    <Plus size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Optional expiry & photo */}
           <div className="optional-row">
             <div className="field-group optional-col">
@@ -310,6 +387,16 @@ export const ItemEditorModal: React.FC<ItemEditorModalProps> = ({
 
           {mode === 'edit' && initialItem && (
             <div className="edit-extra-actions">
+              {onOpenMove && (
+                <button
+                  type="button"
+                  className="btn btn--secondary btn--grow"
+                  onClick={() => onOpenMove(initialItem)}
+                >
+                  <ArrowRightLeft size={16} />
+                  Sposta
+                </button>
+              )}
               {onMoveToShopping && (
                 <button
                   type="button"

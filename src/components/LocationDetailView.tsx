@@ -1,7 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, MapPin, Pencil, Plus, SlidersHorizontal } from 'lucide-react';
 import { findCompartmentNames, normalizeName } from '../state/inventoryHelpers';
-import { getFurnitureMeta, InventoryItem, Location } from '../types/inventory';
+import {
+  getFurnitureMeta,
+  InventoryItem,
+  Location,
+  ShoppingItem
+} from '../types/inventory';
 import { FurnitureInteractiveView } from './FurnitureIllustration';
 import { ItemRow } from './ItemRow';
 
@@ -9,6 +14,7 @@ interface LocationDetailViewProps {
   location: Location;
   allLocations: Location[];
   items: InventoryItem[];
+  shoppingList: ShoppingItem[];
   initialCompartmentId?: string | null;
   onBack: () => void;
   onEditLocation: () => void;
@@ -17,13 +23,16 @@ interface LocationDetailViewProps {
   onOpenFullAddItem: (locationId: string, compartmentId: string) => void;
   onAdjustItem: (itemId: string, delta: number) => void;
   onEditItem: (item: InventoryItem) => void;
+  onMoveItem: (item: InventoryItem) => void;
   onDeleteItem: (itemId: string) => void;
+  onAddLowStockToShopping: (item: InventoryItem) => void;
 }
 
 export const LocationDetailView: React.FC<LocationDetailViewProps> = ({
   location,
   allLocations,
   items,
+  shoppingList,
   initialCompartmentId,
   onBack,
   onEditLocation,
@@ -32,7 +41,9 @@ export const LocationDetailView: React.FC<LocationDetailViewProps> = ({
   onOpenFullAddItem,
   onAdjustItem,
   onEditItem,
-  onDeleteItem
+  onMoveItem,
+  onDeleteItem,
+  onAddLowStockToShopping
 }) => {
   const sortedCompartments = [...location.compartments].sort((a, b) => a.order - b.order);
   const [selectedId, setSelectedId] = useState<string>(
@@ -200,7 +211,12 @@ export const LocationDetailView: React.FC<LocationDetailViewProps> = ({
                   item={item}
                   onAdjust={onAdjustItem}
                   onEdit={onEditItem}
+                  onMove={onMoveItem}
                   onDelete={onDeleteItem}
+                  onAddToShopping={onAddLowStockToShopping}
+                  inShoppingList={shoppingList.some(
+                    (s) => normalizeName(s.name) === normalizeName(item.name)
+                  )}
                 />
               ))}
             </div>

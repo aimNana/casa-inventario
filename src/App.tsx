@@ -20,6 +20,8 @@ import { HomeView } from './components/HomeView';
 import { ItemDraft, ItemEditorModal } from './components/ItemEditorModal';
 import { LocationDetailView } from './components/LocationDetailView';
 import { LocationEditorModal } from './components/LocationEditorModal';
+import { MinStockManagerModal } from './components/MinStockManagerModal';
+import { MoveItemModal } from './components/MoveItemModal';
 import { ScanAndQuickAddView } from './components/ScanAndQuickAddView';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
@@ -134,6 +136,8 @@ export const App: React.FC = () => {
   const [focusedCompartmentId, setFocusedCompartmentId] = useState<string | null>(null);
   const [locationEditorTarget, setLocationEditorTarget] = useState<Location | 'new' | null>(null);
   const [itemModal, setItemModal] = useState<ItemModalState>(null);
+  const [moveItemTarget, setMoveItemTarget] = useState<InventoryItem | null>(null);
+  const [minStockManagerOpen, setMinStockManagerOpen] = useState(false);
   const [duplicateConflict, setDuplicateConflict] =
     useState<DuplicateConflictState | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -147,6 +151,8 @@ export const App: React.FC = () => {
     selectedLocationId,
     hasLocationModal: locationEditorTarget !== null,
     hasItemModal: itemModal !== null,
+    hasMoveModal: moveItemTarget !== null,
+    hasMinStockModal: minStockManagerOpen,
     hasDuplicateModal: duplicateConflict !== null
   });
   navStateRef.current = {
@@ -154,6 +160,8 @@ export const App: React.FC = () => {
     selectedLocationId,
     hasLocationModal: locationEditorTarget !== null,
     hasItemModal: itemModal !== null,
+    hasMoveModal: moveItemTarget !== null,
+    hasMinStockModal: minStockManagerOpen,
     hasDuplicateModal: duplicateConflict !== null
   };
 
@@ -274,6 +282,18 @@ export const App: React.FC = () => {
 
       if (state.hasDuplicateModal) {
         setDuplicateConflict(null);
+        armGuard();
+        return;
+      }
+
+      if (state.hasMoveModal) {
+        setMoveItemTarget(null);
+        armGuard();
+        return;
+      }
+
+      if (state.hasMinStockModal) {
+        setMinStockManagerOpen(false);
         armGuard();
         return;
       }
@@ -607,6 +627,213 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleSetMinQuantity = (
+    itemId: string,
+    minQuantity: number | undefined
+  ) => {
+    const target = items.find((i) => i.id === itemId);
+    if (!target) return;
+    const updated: InventoryItem = {
+      ...target,
+      minQuantity,
+      updatedAt: Date.now()
+    };
+    setItems((prev) => prev.map((i) => (i.id === itemId ? updated : i)));
+    if (isCloudActive && cloudId) {
+      void cloudSaveItem(cloudId, updated);
+    }
+  };
+
+  const handleAddLowStockToShopping = (targetItem: InventoryItem) => {
+    const alreadyExists = shoppingList.some(
+      (s) => normalizeName(s.name) === normalizeName(targetItem.name)
+    );
+    if (alreadyExists) {
+      showToast(`"${targetItem.name}" è già in Da riprendere`);
+      return;
+    }
+
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      targetItem.locationId,
+      targetItem.compartmentId
+    );
+    const newEntry: ShoppingItem = {
+      id: createId('shop'),
+      name: targetItem.name,
+      unit: targetItem.unit,
+      quantityToBuy: 1,
+      source: 'inventory',
+      originLocationId: targetItem.locationId,
+      originCompartmentId: targetItem.compartmentId,
+      originLocationName: locationName,
+      originCompartmentName: compartmentName,
+      barcode: targetItem.barcode,
+      addedAt: Date.now()
+    };
+    setShoppingList((prev) => [newEntry, ...prev]);
+    if (isCloudActive && cloudId) {
+      void cloudSaveShopping(cloudId, newEntry);
+    }
+    showToast(`Aggiunto "${targetItem.name}" a Da riprendere`);
+  };
+
+  const handleMoveItem = (
+    sourceItem: InventoryItem,
+    targetLocationId: string,
+    targetCompartmentId: string,
+    qtyToMove: number
+  ) => {
+    const currentSource = items.find((i) => i.id === sourceItem.id);
+    if (!currentSource || currentSource.compartmentId === targetCompartmentId) {
+      setMoveItemTarget(null);
+      return;
+    }
+
+    const now = Date.now();
+    const moveQty = roundQty(Math.min(currentSource.quantity, qtyToMove));
+    if (moveQty <= 0) return;
+
+    const movingAll = roundQty(currentSource.quantity - moveQty) <= 0;
+    const existingTarget = items.find(
+      (i) =>
+        i.id !== currentSource.id &&
+        i.compartmentId === targetCompartmentId &&
+        normalizeName(i.name) === normalizeName(currentSource.name)
+    );
+
+    let createdSplitId: string | null = null;
+
+    if (movingAll && !existingTarget) {
+      const relocated: InventoryItem = {
+        ...currentSource,
+        locationId: targetLocationId,
+        compartmentId: targetCompartmentId,
+        updatedAt: now
+      };
+      setItems((prev) =>
+        prev.map((item) => (item.id === currentSource.id ? relocated : item))
+      );
+      if (isCloudActive && cloudId) {
+        void cloudSaveItem(cloudId, relocated);
+      }
+    } else if (movingAll && existingTarget) {
+      const mergedTarget: InventoryItem = {
+        ...existingTarget,
+        quantity: roundQty(existingTarget.quantity + moveQty),
+        unit: existingTarget.unit ?? currentSource.unit,
+        barcode: existingTarget.barcode ?? currentSource.barcode,
+        expiryDate: existingTarget.expiryDate ?? currentSource.expiryDate,
+        photoDataUrl: existingTarget.photoDataUrl ?? currentSource.photoDataUrl,
+        minQuantity: existingTarget.minQuantity ?? currentSource.minQuantity,
+        updatedAt: now
+      };
+      setItems((prev) =>
+        prev
+          .filter((item) => item.id !== currentSource.id)
+          .map((item) => (item.id === existingTarget.id ? mergedTarget : item))
+      );
+      if (isCloudActive && cloudId) {
+        void cloudDeleteItem(cloudId, currentSource.id);
+        void cloudAdjustItemDelta(cloudId, existingTarget.id, moveQty);
+      }
+    } else {
+      const updatedSource: InventoryItem = {
+        ...currentSource,
+        quantity: roundQty(currentSource.quantity - moveQty),
+        updatedAt: now
+      };
+
+      if (existingTarget) {
+        const mergedTarget: InventoryItem = {
+          ...existingTarget,
+          quantity: roundQty(existingTarget.quantity + moveQty),
+          updatedAt: now
+        };
+        setItems((prev) =>
+          prev.map((item) => {
+            if (item.id === currentSource.id) return updatedSource;
+            if (item.id === existingTarget.id) return mergedTarget;
+            return item;
+          })
+        );
+        if (isCloudActive && cloudId) {
+          void cloudAdjustItemDelta(cloudId, currentSource.id, -moveQty);
+          void cloudAdjustItemDelta(cloudId, existingTarget.id, moveQty);
+        }
+      } else {
+        const newId = createId('item');
+        createdSplitId = newId;
+        const splitItem: InventoryItem = {
+          id: newId,
+          name: currentSource.name,
+          quantity: moveQty,
+          unit: currentSource.unit,
+          locationId: targetLocationId,
+          compartmentId: targetCompartmentId,
+          barcode: currentSource.barcode,
+          expiryDate: currentSource.expiryDate,
+          photoDataUrl: currentSource.photoDataUrl,
+          updatedAt: now
+        };
+        setItems((prev) => [
+          splitItem,
+          ...prev.map((item) =>
+            item.id === currentSource.id ? updatedSource : item
+          )
+        ]);
+        if (isCloudActive && cloudId) {
+          void cloudAdjustItemDelta(cloudId, currentSource.id, -moveQty);
+          void cloudSaveItem(cloudId, splitItem);
+        }
+      }
+    }
+
+    setMoveItemTarget(null);
+    const { locationName, compartmentName } = findCompartmentNames(
+      locations,
+      targetLocationId,
+      targetCompartmentId
+    );
+    const qtyLabel = movingAll
+      ? ''
+      : `${moveQty}${currentSource.unit ? ` ${currentSource.unit}` : ''} `;
+
+    showToast(
+      `Spostato ${qtyLabel}"${currentSource.name}" in ${locationName ?? ''}${
+        compartmentName ? ` → ${compartmentName}` : ''
+      }`,
+      () => {
+        const restoredSource: InventoryItem = {
+          ...currentSource,
+          updatedAt: Date.now()
+        };
+        const restoredTarget = existingTarget
+          ? { ...existingTarget, updatedAt: Date.now() }
+          : null;
+
+        setItems((prev) => {
+          let next = prev.filter(
+            (i) => i.id !== createdSplitId && i.id !== currentSource.id
+          );
+          if (restoredTarget) {
+            next = next.map((i) =>
+              i.id === restoredTarget.id ? restoredTarget : i
+            );
+          }
+          return [restoredSource, ...next];
+        });
+
+        if (isCloudActive && cloudId) {
+          void cloudSaveItem(cloudId, restoredSource);
+          if (createdSplitId) void cloudDeleteItem(cloudId, createdSplitId);
+          if (restoredTarget) void cloudSaveItem(cloudId, restoredTarget);
+        }
+        setToast(null);
+      }
+    );
+  };
+
   const handleAdjustItem = (itemId: string, delta: number) => {
     const target = items.find((item) => item.id === itemId);
     if (!target) return;
@@ -638,6 +865,7 @@ export const App: React.FC = () => {
         name: draft.name,
         quantity: draft.quantity,
         unit: draft.unit,
+        minQuantity: draft.minQuantity,
         locationId: draft.locationId,
         compartmentId: draft.compartmentId,
         barcode: draft.barcode ?? existingById.barcode,
@@ -665,6 +893,7 @@ export const App: React.FC = () => {
         ...existingSameShelf,
         quantity: existingSameShelf.quantity + draft.quantity,
         unit: draft.unit ?? existingSameShelf.unit,
+        minQuantity: draft.minQuantity ?? existingSameShelf.minQuantity,
         barcode: draft.barcode ?? existingSameShelf.barcode,
         expiryDate: draft.expiryDate ?? existingSameShelf.expiryDate,
         photoDataUrl: draft.photoDataUrl ?? existingSameShelf.photoDataUrl,
@@ -688,6 +917,7 @@ export const App: React.FC = () => {
       name: draft.name,
       quantity: draft.quantity,
       unit: draft.unit,
+      minQuantity: draft.minQuantity,
       locationId: draft.locationId,
       compartmentId: draft.compartmentId,
       barcode: draft.barcode,
@@ -1355,6 +1585,8 @@ export const App: React.FC = () => {
             onOpenScanner={() => handleSelectTab('scan')}
             onOpenShopping={() => handleSelectTab('shopping')}
             onRestockItem={handleRestockItem}
+            onAddLowStockToShopping={handleAddLowStockToShopping}
+            onOpenMinStockManager={() => setMinStockManagerOpen(true)}
           />
         )}
 
@@ -1363,6 +1595,7 @@ export const App: React.FC = () => {
             location={selectedLocation}
             allLocations={locations}
             items={items}
+            shoppingList={shoppingList}
             initialCompartmentId={focusedCompartmentId}
             onBack={() => {
               setSelectedLocationId(null);
@@ -1376,7 +1609,9 @@ export const App: React.FC = () => {
             }
             onAdjustItem={handleAdjustItem}
             onEditItem={(item) => setItemModal({ kind: 'edit', item })}
+            onMoveItem={(item) => setMoveItemTarget(item)}
             onDeleteItem={handleDeleteItem}
+            onAddLowStockToShopping={handleAddLowStockToShopping}
           />
         )}
 
@@ -1387,9 +1622,11 @@ export const App: React.FC = () => {
             locations={locations}
             onAdjustItem={handleAdjustItem}
             onEditItem={(item) => setItemModal({ kind: 'edit', item })}
+            onMoveItem={(item) => setMoveItemTarget(item)}
             onDeleteItem={handleDeleteItem}
             onJumpToLocation={handleJumpToLocation}
             onRestockItem={handleRestockItem}
+            onAddLowStockToShopping={handleAddLowStockToShopping}
           />
         )}
 
@@ -1442,9 +1679,13 @@ export const App: React.FC = () => {
               locations: locations.length,
               items: items.length,
               shopping: shoppingList.length,
-              barcodes: barcodeCount
+              barcodes: barcodeCount,
+              lowStockMonitored: items.filter(
+                (i) => typeof i.minQuantity === 'number' && i.minQuantity > 0
+              ).length
             }}
             onChangeTheme={setThemePreference}
+            onOpenMinStockManager={() => setMinStockManagerOpen(true)}
             onExportBackup={handleExportBackup}
             onImportBackup={handleImportBackup}
             canInstallPwa={installPrompt !== null}
@@ -1570,8 +1811,34 @@ export const App: React.FC = () => {
                 }
               : undefined
           }
+          onOpenMove={
+            itemModal.kind === 'edit' && locations.length > 0
+              ? (item) => {
+                  setItemModal(null);
+                  setMoveItemTarget(item);
+                }
+              : undefined
+          }
           onDelete={itemModal.kind === 'edit' ? handleDeleteItem : undefined}
           onClose={() => setItemModal(null)}
+        />
+      )}
+
+      {moveItemTarget !== null && locations.length > 0 && (
+        <MoveItemModal
+          item={moveItemTarget}
+          locations={locations}
+          onMove={handleMoveItem}
+          onClose={() => setMoveItemTarget(null)}
+        />
+      )}
+
+      {minStockManagerOpen && (
+        <MinStockManagerModal
+          items={items}
+          locations={locations}
+          onSetMinQuantity={handleSetMinQuantity}
+          onClose={() => setMinStockManagerOpen(false)}
         />
       )}
 

@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Bell,
+  Check,
   Cloud,
   CloudOff,
   Plus,
@@ -12,7 +14,11 @@ import {
   SlidersHorizontal
 } from 'lucide-react';
 import { SyncStatus } from '../services/firestoreSync';
-import { getExpiryStatus } from '../state/inventoryHelpers';
+import {
+  getExpiryStatus,
+  isLowStock,
+  normalizeName
+} from '../state/inventoryHelpers';
 import {
   getFurnitureMeta,
   InventoryItem,
@@ -36,6 +42,8 @@ interface HomeViewProps {
   onOpenScanner: () => void;
   onOpenShopping: () => void;
   onRestockItem: (item: ShoppingItem) => void;
+  onAddLowStockToShopping: (item: InventoryItem) => void;
+  onOpenMinStockManager: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -49,7 +57,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onEditLocation,
   onOpenScanner,
   onOpenShopping,
-  onRestockItem
+  onRestockItem,
+  onAddLowStockToShopping,
+  onOpenMinStockManager
 }) => {
   const totalCount = items.length;
 
@@ -70,6 +80,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
           (entry.expiry.level === 'expired' || entry.expiry.level === 'soon')
       )
       .sort((a, b) => a.expiry.daysLeft - b.expiry.daysLeft);
+  }, [items]);
+
+  const lowStockItems = useMemo(() => {
+    return items
+      .filter((item) => isLowStock(item))
+      .sort((a, b) => a.name.localeCompare(b.name, 'it'));
   }, [items]);
 
   return (
@@ -148,6 +164,64 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <strong>{expiry.label}</strong>
               </button>
             ))}
+          </div>
+        </section>
+      )}
+
+      {lowStockItems.length > 0 && (
+        <section className="low-stock-banner" aria-label="Prodotti sotto scorta minima">
+          <div className="low-stock-banner-head">
+            <div className="low-stock-banner-title">
+              <Bell size={16} />
+              <strong>
+                {lowStockItems.length}{' '}
+                {lowStockItems.length === 1
+                  ? 'prodotto sotto scorta'
+                  : 'prodotti sotto scorta'}
+              </strong>
+            </div>
+            <button
+              type="button"
+              className="text-link-btn low-stock-manage-link"
+              onClick={onOpenMinStockManager}
+            >
+              Gestisci
+            </button>
+          </div>
+          <div className="low-stock-banner-list">
+            {lowStockItems.slice(0, 5).map((item) => {
+              const inList = shoppingList.some(
+                (s) => normalizeName(s.name) === normalizeName(item.name)
+              );
+              return (
+                <div key={item.id} className="low-stock-banner-row">
+                  <button
+                    type="button"
+                    className="low-stock-item-btn"
+                    onClick={() => onSelectLocation(item.locationId, item.compartmentId)}
+                  >
+                    <strong>{item.name}</strong>
+                    <span>
+                      Rimasti {item.quantity}
+                      {item.unit ? ` ${item.unit}` : ''}
+                    </span>
+                  </button>
+                  {inList ? (
+                    <span className="low-stock-in-list">
+                      <Check size={12} /> In spesa
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="pill-action pill-action--primary low-stock-shop-btn"
+                      onClick={() => onAddLowStockToShopping(item)}
+                    >
+                      <Plus size={13} /> Spesa
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </section>
       )}

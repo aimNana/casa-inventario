@@ -3,6 +3,7 @@ import { RotateCcw, Search, ShoppingBasket, X } from 'lucide-react';
 import {
   findCompartmentNames,
   getExpiryStatus,
+  isLowStock,
   normalizeName
 } from '../state/inventoryHelpers';
 import { InventoryItem, Location, ShoppingItem } from '../types/inventory';
@@ -14,9 +15,11 @@ interface SearchViewProps {
   locations: Location[];
   onAdjustItem: (itemId: string, delta: number) => void;
   onEditItem: (item: InventoryItem) => void;
+  onMoveItem: (item: InventoryItem) => void;
   onDeleteItem: (itemId: string) => void;
   onJumpToLocation: (locationId: string, compartmentId: string) => void;
   onRestockItem: (item: ShoppingItem) => void;
+  onAddLowStockToShopping: (item: InventoryItem) => void;
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({
@@ -25,9 +28,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
   locations,
   onAdjustItem,
   onEditItem,
+  onMoveItem,
   onDeleteItem,
   onJumpToLocation,
-  onRestockItem
+  onRestockItem,
+  onAddLowStockToShopping
 }) => {
   const [query, setQuery] = useState('');
   const [filterScope, setFilterScope] = useState<string>('all');
@@ -41,6 +46,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
       if (filterScope === 'expiring') {
         const exp = getExpiryStatus(item.expiryDate);
         return exp !== null && (exp.level === 'expired' || exp.level === 'soon');
+      }
+      if (filterScope === 'low-stock') {
+        return isLowStock(item);
       }
       if (filterScope !== 'all') {
         return item.locationId === filterScope;
@@ -104,6 +112,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
         >
           In scadenza
         </button>
+        <button
+          type="button"
+          className={`kind-chip kind-chip--sub ${filterScope === 'low-stock' ? 'kind-chip--active' : ''}`}
+          onClick={() => setFilterScope('low-stock')}
+        >
+          Scorta bassa
+        </button>
         {locations.map((loc) => (
           <button
             key={loc.id}
@@ -125,7 +140,9 @@ export const SearchView: React.FC<SearchViewProps> = ({
               ? `Nessun risultato per "${query.trim()}".`
               : filterScope === 'expiring'
                 ? 'Nessun prodotto scaduto o in scadenza nei prossimi 4 giorni.'
-                : 'Non ci sono ancora prodotti in questa vista.'}
+                : filterScope === 'low-stock'
+                  ? 'Nessun prodotto sotto scorta minima al momento.'
+                  : 'Non ci sono ancora prodotti in questa vista.'}
           </p>
         </div>
       ) : (
@@ -156,12 +173,17 @@ export const SearchView: React.FC<SearchViewProps> = ({
                       locationLabel={pathLabel}
                       onAdjust={onAdjustItem}
                       onEdit={onEditItem}
+                      onMove={onMoveItem}
                       onDelete={onDeleteItem}
                       onOpenLocation={
                         locationName && compartmentName
                           ? () => onJumpToLocation(item.locationId, item.compartmentId)
                           : undefined
                       }
+                      onAddToShopping={onAddLowStockToShopping}
+                      inShoppingList={shoppingList.some(
+                        (s) => normalizeName(s.name) === normalizeName(item.name)
+                      )}
                     />
                   );
                 })}
