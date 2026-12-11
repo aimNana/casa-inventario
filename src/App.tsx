@@ -1502,6 +1502,7 @@ export const App: React.FC = () => {
   };
 
   const handleResetDemo = () => {
+    if (!import.meta.env.DEV) return;
     const fresh = resetAllDemoData();
     setLocations(fresh.locations);
     setItems(fresh.items);

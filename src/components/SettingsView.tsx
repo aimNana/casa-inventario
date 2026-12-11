@@ -344,40 +344,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </p>
       </section>
 
-      {/* Reset Demo */}
-      <section className="settings-card">
-        <h2 className="section-heading">Manutenzione</h2>
-        {!confirmReset ? (
-          <button
-            type="button"
-            className="btn btn--secondary"
-            onClick={() => setConfirmReset(true)}
-          >
-            <RotateCcw size={16} />
-            Ripristina dati iniziali di esempio
-          </button>
-        ) : (
-          <div className="reset-confirm-row">
-            <button
-              type="button"
-              className="btn btn--danger btn--grow"
-              onClick={() => {
-                setConfirmReset(false);
-                onResetDemo();
-              }}
-            >
-              Sì, sostituisci tutto con l&apos;esempio
-            </button>
+      {/* Reset Demo (visible only in local dev server) */}
+      {import.meta.env.DEV && (
+        <section className="settings-card">
+          <h2 className="section-heading">Manutenzione</h2>
+          {!confirmReset ? (
             <button
               type="button"
               className="btn btn--secondary"
-              onClick={() => setConfirmReset(false)}
+              onClick={() => setConfirmReset(true)}
             >
-              Annulla
+              <RotateCcw size={16} />
+              Ripristina dati iniziali di esempio
             </button>
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="reset-confirm-row">
+              <button
+                type="button"
+                className="btn btn--danger btn--grow"
+                onClick={() => {
+                  setConfirmReset(false);
+                  onResetDemo();
+                }}
+              >
+                Sì, sostituisci tutto con l&apos;esempio
+              </button>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => setConfirmReset(false)}
+              >
+                Annulla
+              </button>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };
